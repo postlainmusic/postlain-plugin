@@ -9,8 +9,21 @@ const verifier = b64url(randomBytes(32));
 const challenge = b64url(createHash("sha256").update(verifier).digest());
 const state = b64url(randomBytes(24));
 
+const cookieJar = new Map();
 async function request(url, init = {}) {
-  return fetch(url, { redirect: "manual", ...init });
+  const headers = new Headers(init.headers || {});
+  if (cookieJar.size) headers.set("cookie", [...cookieJar].map(([name, value]) => name + "=" + value).join("; "));
+  const response = await fetch(url, { redirect: "manual", ...init, headers });
+  for (const cookie of response.headers.getSetCookie?.() || []) {
+    const pair = cookie.split(";", 1)[0];
+    const separator = pair.indexOf("=");
+    if (separator < 1) continue;
+    const name = pair.slice(0, separator);
+    const value = pair.slice(separator + 1);
+    if (/max-age=0/i.test(cookie) || /expires=Thu, 01 Jan 1970/i.test(cookie)) cookieJar.delete(name);
+    else cookieJar.set(name, value);
+  }
+  return response;
 }
 function expectStatus(response, expected, label) {
   assert.equal(response.status, expected, label + ": expected HTTP " + expected + ", got " + response.status);
@@ -78,17 +91,13 @@ const authorize = await request(authorizeUrl);
 expectStatus(authorize, 200, "owner authorization page");
 assert.match(authorize.headers.get("content-type") || "", /text\/html/i);
 const html = await authorize.text();
-const formState = extractInput(html, "state");
-const csrf = extractInput(html, "csrf");
-// The owner page uses a separate one-time transaction state for its CSRF-protected form.
-// The original OAuth state is preserved by the provider and must be checked on the callback.
-assert.ok(formState && formState !== state, "Owner form transaction state was not independently generated");
+const handle = extractInput(html, "handle");
+assert.ok(handle, "Owner consent handle is missing");
+const scopes = [...html.matchAll(/name=['"]scope['"][^>]*value=['"]([^'"]+)['"]/gi)].map((match) => match[1]);
+assert.ok(scopes.includes("mcp:read"), "Owner consent page did not display the requested scope");
 
-const form = new URLSearchParams({
-  state: formState,
-  csrf,
-  decision: "allow"
-});
+const form = new URLSearchParams({ handle, decision: "approve" });
+for (const scope of scopes) form.append("scope", scope);
 const consent = await request(BASE + "/authorize", {
   method: "POST",
   headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -214,7 +223,7 @@ console.log(JSON.stringify({
   status: "passed",
   checks: [
     "dynamic_client_registration",
-    "passwordless_owner_consent_with_csrf_and_pkce",
+    "browser_bound_one_time_owner_consent_with_pkce",
     "authorization_code_exchange",
     "access_and_refresh_token_issued",
     "mcp_initialize",
