@@ -31,6 +31,7 @@ function createServer() {
         implemented: [
           "Deterministic Harness review for task readiness and required gates",
           "Structured workflow planning",
+          "Evidence coverage and traceability review",
           "Capability and limitation disclosure"
         ],
         not_implemented: [
