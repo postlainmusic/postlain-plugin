@@ -36,7 +36,7 @@ These tools must not pretend to persist memory, execute external actions, or pro
 
 ## Runtime
 
-The target is a Cloudflare Worker exposing Streamable HTTP MCP at `/mcp`. ChatGPT connects to a public HTTPS endpoint. Authentication will be added before private user data or privileged write actions are exposed.
+The target is a Cloudflare Worker exposing Streamable HTTP MCP at `/mcp`. ChatGPT connects to a public HTTPS endpoint. The personal deployment uses ChatGPT-facing OAuth 2.1 plus a high-entropy owner access code. Google OAuth and the POSTLAIN ID database are not required. Private data and privileged write actions remain disabled until their authorization and recovery gates pass.
 
 ## Development rules
 
@@ -49,4 +49,4 @@ The target is a Cloudflare Worker exposing Streamable HTTP MCP at `/mcp`. ChatGP
 
 ## Current status
 
-The repository contains the initial MCP foundation and deterministic Harness/Workflow tools. It is not yet deployed and is not yet connected to ChatGPT.
+The repository contains the initial MCP foundation, deterministic review tools, and an owner-only authorization flow. It is not yet deployed or connected to ChatGPT.
