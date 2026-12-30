@@ -81,7 +81,6 @@ jobs:
           umask 077
           trap 'rm -f .dev.vars' EXIT
           printf 'OWNER_ACCESS_CODE=%s\n' "$OWNER_ACCESS_CODE" > .dev.vars
-          # The existing Worker was inspected and confirmed to be the temporary 503 placeholder.
           npm run deploy -- --force --secrets-file .dev.vars
       - name: Enable endpoint and smoke test
         if: steps.credentials.outputs.ready == 'true'
@@ -102,10 +101,6 @@ jobs:
             --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             --header "Content-Type: application/json" \
             --data '{"enabled":true,"previews_enabled":false}'
-          # The OAuthProvider routes unknown paths through its default handler. The
-          # owner authorization handler intentionally returns 400 for an incomplete
-          # /authorize request, proving the live Worker and authorization route respond.
-          # Wait briefly for workers.dev edge propagation after enabling the subdomain.
           AUTH_STATUS=""
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
             AUTH_STATUS=$(curl --silent --show-error --dump-header /tmp/postlain-authorize-headers --output /tmp/postlain-authorize-response --write-out '%{http_code}' "$BASE/authorize")
@@ -122,22 +117,14 @@ jobs:
           if [ "$AUTH_STATUS" != "400" ]; then
             echo "::group::Authorize diagnostic response"
             echo "HTTP status: $AUTH_STATUS"
-            echo "Response headers:"
             cat /tmp/postlain-authorize-headers || true
-            echo "Response body:"
             cat /tmp/postlain-authorize-response || true
-            echo
             echo "::endgroup::"
             disable_endpoint
             echo "::error::Expected incomplete /authorize request to return 400, got $AUTH_STATUS; public hostname disabled."
             exit 1
           fi
           grep -qi '^content-type: text/html' /tmp/postlain-authorize-headers || {
-            echo "::group::Authorize diagnostic response"
-            cat /tmp/postlain-authorize-headers || true
-            cat /tmp/postlain-authorize-response || true
-            echo
-            echo "::endgroup::"
             disable_endpoint
             echo "::error::Authorization route did not return HTML; public hostname disabled."
             exit 1
@@ -150,17 +137,19 @@ jobs:
           if [ "$MCP_STATUS" != "401" ]; then
             echo "::group::MCP diagnostic response"
             echo "HTTP status: $MCP_STATUS"
-            echo "Response headers:"
             curl --silent --show-error --dump-header - --output /dev/null --request POST "$BASE/mcp" \
               --header 'content-type: application/json' \
               --header 'accept: application/json, text/event-stream' \
               --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"postlain-ci-diagnostic","version":"0.0.1"}}}'
-            echo "Response body:"
             cat /tmp/postlain-mcp-response
-            echo
             echo "::endgroup::"
             disable_endpoint
             echo "::error::Expected unauthenticated MCP request to be rejected with 401, got $MCP_STATUS; public hostname disabled."
             exit 1
           fi
-          echo "Health endpoint passed; unauthenticated MCP request correctly rejected. Authenticated MCP protocol remains to be verified with MCP Inspector."
+          echo "Health, authorization route, and unauthenticated MCP rejection passed."
+      - name: Full OAuth and authenticated MCP protocol test
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          OWNER_ACCESS_CODE: ${{ secrets.OWNER_ACCESS_CODE }}
+        run: node scripts/oauth-mcp-e2e.mjs
