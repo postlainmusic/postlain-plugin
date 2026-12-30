@@ -11,7 +11,6 @@ type AuthEnv = {
 };
 
 type PendingAuthorization = { oauthRequest: AuthRequest };
-const STATE_COOKIE = "__Host-POSTLAIN_OWNER_STATE";
 const CSRF_COOKIE = "__Host-POSTLAIN_OWNER_CSRF";
 const TTL_SECONDS = 600;
 const encoder = new TextEncoder();
@@ -26,6 +25,29 @@ function randomToken(bytes = 32): string {
 async function hash(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function constantTimeEqual(left: string, right: string): boolean {
+  const a = encoder.encode(left);
+  const b = encoder.encode(right);
+  let difference = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index += 1) {
+    difference |= (a[index] ?? 0) ^ (b[index] ?? 0);
+  }
+  return difference === 0;
+}
+
+async function attemptKey(ip: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(ip || "unknown"));
+  return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function cookieValue(request: Request, name: string): string | undefined {
@@ -105,7 +127,7 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
   const decision = String(form.get("decision") ?? "");
   const accessCode = String(form.get("access_code") ?? "");
   const clearCsrf = cookie(CSRF_COOKIE, "", 0);
-  if (!state || !csrf || csrf !== cookieValue(request, CSRF_COOKIE) || !["allow", "deny"].includes(decision)) {
+  if (!state || !csrf || !constantTimeEqual(csrf, cookieValue(request, CSRF_COOKIE) ?? "") || !["allow", "deny"].includes(decision)) {
     return page("Invalid authorization", "<p>The request expired or could not be verified.</p>", 400, { "set-cookie": clearCsrf });
   }
 
@@ -124,10 +146,29 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
   if (!env.OWNER_ACCESS_CODE || env.OWNER_ACCESS_CODE.length < 24 || accessCode.length > 256) {
     return page("Owner authentication unavailable", "<p>The owner access code is not configured securely.</p>", 503, { "set-cookie": clearCsrf });
   }
+
+  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+  const subjectHash = await attemptKey(ip, env.OWNER_ACCESS_CODE);
+  const attempt = await env.PLUGIN_DB.prepare(
+    "SELECT blocked_until FROM owner_auth_attempts WHERE subject_hash=?"
+  ).bind(subjectHash).first<{ blocked_until: number }>();
+  if (attempt && attempt.blocked_until > now) {
+    return page("Temporarily locked", "<p>Too many failed attempts. Wait 15 minutes, then start a new authorization request.</p>", 429, { "retry-after": String(attempt.blocked_until - now), "set-cookie": clearCsrf });
+  }
+
   const [expectedHash, suppliedHash] = await Promise.all([hash(env.OWNER_ACCESS_CODE), hash(accessCode)]);
-  if (expectedHash !== suppliedHash) {
+  if (!constantTimeEqual(expectedHash, suppliedHash)) {
+    await env.PLUGIN_DB.prepare(
+      "INSERT INTO owner_auth_attempts(subject_hash,window_started_at,attempts,blocked_until) VALUES(?,?,1,0) " +
+      "ON CONFLICT(subject_hash) DO UPDATE SET " +
+      "attempts=CASE WHEN window_started_at<=? THEN 1 ELSE attempts+1 END, " +
+      "window_started_at=CASE WHEN window_started_at<=? THEN excluded.window_started_at ELSE window_started_at END, " +
+      "blocked_until=CASE WHEN (CASE WHEN window_started_at<=? THEN 1 ELSE attempts+1 END)>=5 THEN ? ELSE blocked_until END"
+    ).bind(subjectHash, now, now - 600, now - 600, now - 600, now + 900).run();
     return page("Access code not accepted", "<p>The code was incorrect. Return to ChatGPT and start a fresh authorization request.</p>", 403, { "set-cookie": clearCsrf });
   }
+
+  await env.PLUGIN_DB.prepare("DELETE FROM owner_auth_attempts WHERE subject_hash=?").bind(subjectHash).run();
 
   try {
     const oauth = env.OAUTH_PROVIDER;
