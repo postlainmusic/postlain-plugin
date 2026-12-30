@@ -44,3 +44,17 @@ test("requires recovery plan for destructive changes", () => {
   assert.ok(result.blockers.some((item) => item.includes("rollback plan")));
   assert.ok(result.requiredGates.includes("independent_review"));
 });
+
+test("blocks empty scope even when called outside MCP schema validation", () => {
+  const result = reviewHarness({
+    objective: "Do work",
+    scope: [],
+    exclusions: [],
+    acceptanceCriteria: ["A verifiable outcome exists"],
+    riskLevel: "low",
+    requestedActions: []
+  });
+
+  assert.equal(result.decision, "needs_clarification");
+  assert.ok(result.blockers.some((item) => item.includes("in-scope")));
+});
