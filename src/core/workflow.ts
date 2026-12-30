@@ -42,9 +42,9 @@ export function buildWorkflow(input: WorkflowInput): WorkflowStep[] {
     {
       order: 4,
       stage: "human_approval",
-      purpose: "Review the exact proposed action, scope, impact, and recovery plan.",
-      exitCondition: "An authorized human approves, rejects, or requests revision.",
-      humanGate: true
+      purpose: "Determine whether the proposed action requires human approval and record the authorized decision.",
+      exitCondition: "Required approvals are recorded; otherwise the workflow records that no human gate applies.",
+      humanGate: highRisk
     },
     {
       order: 5,
