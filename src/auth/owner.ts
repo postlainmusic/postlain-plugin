@@ -49,7 +49,7 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     const now = Math.floor(Date.now() / 1000);
     await env.PLUGIN_DB.prepare(
       "INSERT INTO owner_auth_requests(state_hash,request_json,csrf_hash,created_at,expires_at) VALUES(?,?,?,?,?)"
-    ).bind(await hash(state), JSON.stringify({ oauthRequest } satisfies PendingAuthorization), await hash(csrf), now, 0).run();
+    ).bind(await hash(state), JSON.stringify({ oauthRequest } satisfies PendingAuthorization), await hash(csrf), now, now + 300).run();
     const requested = scopes(oauthRequest);
     const scopeList = requested.length
       ? "<ul>" + requested.map((scope) => "<li>" + escapeHtml(scope) + "</li>").join("") + "</ul>"
@@ -77,8 +77,8 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     return page("Invalid authorization", "<p>The request expired or could not be verified.</p>", 400);
   }
   const pending = await env.PLUGIN_DB.prepare(
-    "UPDATE owner_auth_requests SET csrf_hash='consumed' WHERE state_hash=? AND csrf_hash=? RETURNING request_json"
-  ).bind(await hash(state), await hash(csrf)).first<{ request_json: string }>();
+    "UPDATE owner_auth_requests SET csrf_hash='consumed' WHERE state_hash=? AND csrf_hash=? AND expires_at>? RETURNING request_json"
+  ).bind(await hash(state), await hash(csrf), Math.floor(Date.now() / 1000)).first<{ request_json: string }>();
   if (!pending) return page("Authorization expired", "<p>Return to ChatGPT and start again.</p>", 400);
   const { oauthRequest } = JSON.parse(pending.request_json) as PendingAuthorization;
   if (decision === "deny") {
