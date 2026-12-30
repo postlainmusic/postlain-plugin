@@ -7,6 +7,7 @@ import {
 type AuthEnv = {
   OAUTH_KV: KVNamespace;
   PLUGIN_DB: D1Database;
+  POSTLAIN_ID_DB: D1Database;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
   MCP_RESOURCE: string;
@@ -299,16 +300,26 @@ async function callback(request: Request, env: AuthEnv): Promise<Response> {
     if (!tokenPayload.id_token) throw new Error("Google did not return an identity token");
 
     const claims = await verifyGoogleIdToken(tokenPayload.id_token, stored.nonce, env.GOOGLE_CLIENT_ID);
+    // Resolve the stable Google subject to the canonical POSTLAIN ID. This binding is used only for SELECT.
+    const account = await env.POSTLAIN_ID_DB.prepare(
+      "SELECT id FROM users WHERE google_sub = ? AND email_verified = 1 LIMIT 1"
+    ).bind(claims.sub).first<{ id: string }>();
+    if (!account?.id) {
+      return page("POSTLAIN ID required", "<p>This Google account does not have a POSTLAIN ID yet. Sign in to your POSTLAIN account first, then reconnect the Plugin.</p>", 403, {
+        "set-cookie": clearCookie(STATE_COOKIE)
+      });
+    }
     const completed = await env.OAUTH_PROVIDER.completeAuthorization({
       metadata: { label: claims.name ?? claims.email },
       props: {
-        userId: claims.sub,
+        userId: account.id,
+        googleSub: claims.sub,
         email: claims.email,
         name: claims.name ?? claims.email
       },
       request: stored.oauthRequest,
       scope: requestedScopes(stored.oauthRequest),
-      userId: claims.sub
+      userId: account.id
     });
 
     return new Response(null, {
