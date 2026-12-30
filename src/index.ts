@@ -1,0 +1,142 @@
+import { McpServer } from "@modelcontextprotocol/server";
+import { createMcpHandler } from "agents/mcp/server";
+import { z } from "zod";
+import { reviewHarness } from "./core/harness";
+import { buildWorkflow } from "./core/workflow";
+
+const RiskLevel = z.enum(["low", "medium", "high", "critical"]);
+
+function createServer() {
+  const server = new McpServer({
+    name: "postlain-plugin",
+    version: "0.1.0"
+  });
+
+  server.registerTool(
+    "postlain_capabilities",
+    {
+      title: "POSTLAIN Plugin Capabilities",
+      description:
+        "List the capabilities that are genuinely implemented in this POSTLAIN Plugin version, plus explicit limitations and planned systems. Use this before relying on a Plugin feature.",
+      inputSchema: {}
+    },
+    async () => {
+      const result = {
+        product: "POSTLAIN Plugin",
+        version: "0.1.0",
+        status: "foundation",
+        implemented: [
+          "Deterministic Harness review for task readiness and required gates",
+          "Structured workflow planning",
+          "Capability and limitation disclosure"
+        ],
+        not_implemented: [
+          "Persistent memory and cross-session retrieval",
+          "External research provider integration",
+          "External tool execution",
+          "OAuth account linking",
+          "Agent-to-agent orchestration",
+          "Cloudflare production deployment"
+        ],
+        security_posture:
+          "The current tools are stateless and read-only. They do not access private user data or execute external actions.",
+        principle:
+          "A plan or Harness review is not authorization to execute."
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+  server.registerTool(
+    "postlain_harness_review",
+    {
+      title: "Review Work with POSTLAIN Harness",
+      description:
+        "Evaluate whether a proposed task has enough objective, scope, exclusions, acceptance criteria, risk handling, and approval gates to proceed. This is a deterministic readiness check, not permission to execute.",
+      inputSchema: {
+        objective: z.string().min(1).max(4000),
+        scope: z.array(z.string().min(1).max(1000)).min(1).max(50),
+        exclusions: z.array(z.string().min(1).max(1000)).max(50).default([]),
+        acceptanceCriteria: z.array(z.string().min(1).max(1000)).max(50).default([]),
+        riskLevel: RiskLevel.default("medium"),
+        requestedActions: z.array(z.string().min(1).max(100)).max(30).default([]),
+        rollbackPlan: z.string().max(4000).optional()
+      }
+    },
+    async (input) => {
+      const review = reviewHarness({
+        ...input,
+        acceptanceCriteria: input.acceptanceCriteria
+      });
+      return {
+        content: [{ type: "text", text: JSON.stringify(review, null, 2) }],
+        structuredContent: review
+      };
+    }
+  );
+
+  server.registerTool(
+    "postlain_workflow_plan",
+    {
+      title: "Create a Governed Workflow Plan",
+      description:
+        "Create a structured seven-stage workflow from Input through Completion. Use it to organize work and identify approval and verification gates. It does not execute actions or create persistent tasks.",
+      inputSchema: {
+        objective: z.string().min(1).max(4000),
+        deliverable: z.string().min(1).max(2000),
+        constraints: z.array(z.string().min(1).max(1000)).max(50).default([]),
+        acceptanceCriteria: z.array(z.string().min(1).max(1000)).max(50).default([]),
+        riskLevel: RiskLevel.default("medium")
+      }
+    },
+    async (input) => {
+      const steps = buildWorkflow(input);
+      const result = {
+        objective: input.objective,
+        deliverable: input.deliverable,
+        constraints: input.constraints,
+        acceptanceCriteria: input.acceptanceCriteria,
+        riskLevel: input.riskLevel,
+        steps,
+        limitation:
+          "This is a generated plan only. It does not create a task record, grant permissions, request approval, or execute external actions."
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+  return server;
+}
+
+const mcpHandler = createMcpHandler(createServer, {
+  route: "/mcp",
+  responseMode: "auto",
+  legacy: "stateless"
+});
+
+export default {
+  async fetch(request: Request, env: unknown, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/health") {
+      return Response.json({
+        service: "postlain-plugin",
+        status: "ok",
+        version: "0.1.0",
+        mcp: "/mcp"
+      });
+    }
+
+    if (url.pathname !== "/mcp") {
+      return new Response("Not Found", { status: 404 });
+    }
+
+    return mcpHandler(request, env, ctx);
+  }
+} satisfies ExportedHandler;
