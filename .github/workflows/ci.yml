@@ -83,3 +83,15 @@ jobs:
           trap 'rm -f .dev.vars' EXIT
           printf 'OWNER_ACCESS_CODE=%s\n' "$OWNER_ACCESS_CODE" > .dev.vars
           npm run deploy -- --secrets-file .dev.vars
+      - name: Enable public MCP endpoint
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "5da953b3d1c0e1c733cf2285f8e7ab39"
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/postlain-plugin/subdomain" \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            --header "Content-Type: application/json" \
+            --data '{"enabled":true,"previews_enabled":false}'
