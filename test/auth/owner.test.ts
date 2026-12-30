@@ -11,39 +11,39 @@ registerHooks({
 });
 const { OwnerAuthorizationHandler } = await import("../../src/auth/owner");
 const BASE_URL = "https://postlain-plugin.example.workers.dev";
-interface StoredAuthRequest { state_hash: string; request_json: string; csrf_hash: string; created_at: number; expires_at: number; }
-function createInMemoryD1(): D1Database {
-  const rows = new Map<string, StoredAuthRequest>();
-  const statement = (sql: string, params: unknown[] = []) => ({
-    bind(...values: unknown[]) { return statement(sql, values); },
-    async run() {
-      if (sql.startsWith("INSERT INTO owner_auth_requests(")) {
-        const [state_hash, request_json, csrf_hash, created_at, expires_at] = params as [string,string,string,number,number];
-        rows.set(state_hash, { state_hash, request_json, csrf_hash, created_at, expires_at });
-        return { success: true };
-      }
-      if (sql.startsWith("DELETE FROM owner_auth_requests WHERE state_hash=?")) { rows.delete(String(params[0])); return { success: true }; }
-      throw new Error("Unhandled run SQL: " + sql);
-    },
-    async first<T = Record<string, unknown>>(): Promise<T | null> {
-      if (sql.startsWith("UPDATE owner_auth_requests SET csrf_hash='consumed'")) {
-        const [state, csrf] = params as [string,string];
-        const row = rows.get(state);
-        if (!row || row.csrf_hash !== csrf || row.expires_at <= Number(params[2])) return null;
-        row.csrf_hash = "consumed";
-        return { request_json: row.request_json } as T;
-      }
-      throw new Error("Unhandled first SQL: " + sql);
-    }
-  });
-  return { prepare(sql: string) { return statement(sql); } } as unknown as D1Database;
-}
-function mockOAuth(auth: Partial<AuthRequest> = {}): OAuthHelpers {
+
+function createOAuth(): OAuthHelpers {
+  const pending = new Map<string, AuthRequest>();
+  let sequence = 0;
+  const headers = () => new Headers({ "set-cookie": "__Host-oauth-consent-test=browser-bound; Path=/; Secure; HttpOnly; SameSite=Lax" });
   return {
     async parseAuthRequest() {
-      return { responseType:"code", clientId:auth.clientId ?? "", redirectUri:auth.redirectUri ?? "https://chatgpt.com/callback", scope:auth.scope ?? ["mcp:read"], state:auth.state ?? "client-state" } as AuthRequest;
+      return { responseType:"code", clientId:"client-1", redirectUri:"https://chatgpt.com/callback", scope:["mcp:read"], state:"client-state" } as AuthRequest;
     },
-    async completeAuthorization() { return { redirectTo:"https://chatgpt.com/callback?code=ok&state=client-state" }; }
+    async describeConsent() {
+      return { clientName:"ChatGPT", clientDomain:"chatgpt.com", redirectHost:"chatgpt.com", redirectIsLoopback:false, scope:["mcp:read"] };
+    },
+    async beginConsent(request: AuthRequest) {
+      const handle="handle-" + (++sequence);
+      pending.set(handle, request);
+      return { handle, headers:headers() };
+    },
+    async approveConsent(request: Request, handle: string, options: {scope:string[]}) {
+      assert.match(request.headers.get("cookie") ?? "", /__Host-oauth-consent-test=browser-bound/);
+      const stored=pending.get(handle);
+      assert.ok(stored,"Consent handle must exist");
+      pending.delete(handle);
+      return { request: { ...stored, scope:options.scope } as AuthRequest, headers:new Headers() };
+    },
+    async denyConsent(request: Request, handle: string) {
+      assert.match(request.headers.get("cookie") ?? "", /__Host-oauth-consent-test=browser-bound/);
+      assert.ok(pending.has(handle),"Consent handle must exist");
+      pending.delete(handle);
+      return { headers:new Headers({location:"https://chatgpt.com/callback?error=access_denied"}) };
+    },
+    async completeAuthorization() {
+      return { redirectTo:"https://chatgpt.com/callback?code=ok&state=client-state" };
+    }
   } as unknown as OAuthHelpers;
 }
 function hidden(html: string, name: string): string {
@@ -52,32 +52,46 @@ function hidden(html: string, name: string): string {
   return match[1];
 }
 test("GET /health returns ok JSON", async () => {
-  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/health"), { PLUGIN_DB:createInMemoryD1() });
+  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/health"), { PLUGIN_DB:{} as D1Database });
   assert.equal(res.status,200);
   assert.deepEqual(await res.json(),{service:"postlain-plugin",status:"ok"});
 });
 test("unknown route returns 404", async () => {
-  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/missing"), { PLUGIN_DB:createInMemoryD1() });
+  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/missing"), { PLUGIN_DB:{} as D1Database });
   assert.equal(res.status,404);
 });
-test("authorization page is passwordless", async () => {
-  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), { PLUGIN_DB:createInMemoryD1(), OAUTH_PROVIDER:mockOAuth({clientId:"client-1"}) });
+test("authorization page uses Cloudflare browser-bound consent handle", async () => {
+  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), { PLUGIN_DB:{} as D1Database, OAUTH_PROVIDER:createOAuth() });
   assert.equal(res.status,200);
-  const html = await res.text();
+  const html=await res.text();
   assert.match(html,/Connect POSTLAIN/);
-  assert.doesNotMatch(html,/type='password'|access_code|Password/);
+  assert.match(html,/chatgpt\.com/);
+  assert.match(res.headers.get("set-cookie") ?? "",/__Host-oauth-consent-test/);
+  assert.doesNotMatch(html,/type='password'|access_code|Password|name='state'|name='csrf'/);
 });
-test("OAuth consent completes without a password", async () => {
-  const db=createInMemoryD1(), oauth=mockOAuth({clientId:"client-1"});
-  const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{PLUGIN_DB:db,OAUTH_PROVIDER:oauth});
+test("OAuth consent completes using browser cookie and one-time handle", async () => {
+  const oauth=createOAuth();
+  const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
   const html=await start.text(), form=new FormData();
-  form.set("state",hidden(html,"state")); form.set("csrf",hidden(html,"csrf")); form.set("decision","allow");
-  const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",body:form}),{PLUGIN_DB:db,OAUTH_PROVIDER:oauth});
+  form.set("handle",hidden(html,"handle")); form.set("decision","approve"); form.append("scope","mcp:read");
+  const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:"__Host-oauth-consent-test=browser-bound"},body:form}),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
   assert.equal(result.status,302);
   assert.equal(result.headers.get("location"),"https://chatgpt.com/callback?code=ok&state=client-state");
 });
-test("invalid CSRF is rejected", async () => {
-  const form=new FormData(); form.set("state","bad"); form.set("csrf","bad"); form.set("decision","allow");
-  const res=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",body:form}),{PLUGIN_DB:createInMemoryD1(),OAUTH_PROVIDER:mockOAuth({clientId:"client-1"})});
-  assert.equal(res.status,400);
+test("consent handle cannot be replayed", async () => {
+  const oauth=createOAuth();
+  const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
+  const html=await start.text(), handle=hidden(html,"handle");
+  const makeRequest=()=>new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:"__Host-oauth-consent-test=browser-bound"},body:new URLSearchParams({handle,decision:"approve",scope:"mcp:read"})});
+  const first=await OwnerAuthorizationHandler.fetch(makeRequest(),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
+  const second=await OwnerAuthorizationHandler.fetch(makeRequest(),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
+  assert.equal(first.status,302);
+  assert.equal(second.status,400);
+});
+test("consent cannot be completed from a different browser", async () => {
+  const oauth=createOAuth();
+  const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
+  const html=await start.text(), form=new URLSearchParams({handle:hidden(html,"handle"),decision:"approve",scope:"mcp:read"});
+  const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",body:form}),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
+  assert.equal(result.status,400);
 });
