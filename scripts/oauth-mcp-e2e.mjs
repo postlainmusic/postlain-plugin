@@ -82,7 +82,9 @@ assert.match(authorize.headers.get("content-type") || "", /text\/html/i);
 const html = await authorize.text();
 const formState = extractInput(html, "state");
 const csrf = extractInput(html, "csrf");
-assert.equal(formState, state, "OAuth state mismatch");
+// The owner page uses a separate one-time transaction state for its CSRF-protected form.
+// The original OAuth state is preserved by the provider and must be checked on the callback.
+assert.ok(formState && formState !== state, "Owner form transaction state was not independently generated");
 const setCookie = authorize.headers.get("set-cookie") || "";
 const cookie = setCookie.split(";")[0];
 assert.match(cookie, /^__Host-POSTLAIN_OWNER_CSRF=/, "CSRF cookie missing");
