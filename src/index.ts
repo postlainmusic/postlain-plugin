@@ -1,3 +1,5 @@
+import { env } from "cloudflare:workers";
+import OAuthProvider from "@cloudflare/workers-oauth-provider";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
@@ -5,8 +7,15 @@ import { reviewHarness } from "./core/harness";
 import { buildWorkflow } from "./core/workflow";
 import { reviewEvidence } from "./core/evidence";
 import { DESIGN_DIMENSIONS, reviewQuality } from "./core/quality";
+import { GoogleAuthorizationHandler } from "./auth/google";
 
-type Env = Record<string, never>;
+type Env = {
+  OAUTH_KV: KVNamespace;
+  PLUGIN_DB: D1Database;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
+  MCP_RESOURCE: string;
+};
 
 const RiskLevel = z.enum(["low", "medium", "high", "critical"]);
 
@@ -187,23 +196,22 @@ const mcpHandler = createMcpHandler(createServer, {
   legacy: "stateless"
 });
 
-export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
-
-    if (url.pathname === "/health") {
-      return Response.json({
-        service: "postlain-plugin",
-        status: "ok",
-        version: "0.1.0",
-        mcp: "/mcp"
-      });
+export default new OAuthProvider<Env>({
+  apiRoute: "/mcp",
+  apiHandler: {
+    fetch(request: Request, workerEnv: Env, ctx: ExecutionContext): Promise<Response> {
+      return mcpHandler(request, workerEnv, ctx);
     }
-
-    if (url.pathname !== "/mcp") {
-      return new Response("Not Found", { status: 404 });
-    }
-
-    return mcpHandler(request, env, ctx);
+  },
+  defaultHandler: GoogleAuthorizationHandler as any,
+  authorizeEndpoint: "/authorize",
+  tokenEndpoint: "/oauth/token",
+  clientRegistrationEndpoint: "/oauth/register",
+  scopesSupported: ["mcp:read", "mcp:write"],
+  requiredScopes: ["mcp:read"],
+  clientIdMetadataDocumentEnabled: true,
+  resourceMetadata: {
+    resource: env.MCP_RESOURCE,
+    authorization_servers: [new URL(env.MCP_RESOURCE).origin]
   }
-} satisfies ExportedHandler<Env>;
+});
