@@ -12,6 +12,7 @@ import { GoogleAuthorizationHandler } from "./auth/google";
 type Env = {
   OAUTH_KV: KVNamespace;
   PLUGIN_DB: D1Database;
+  POSTLAIN_ID_DB: D1Database;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
   MCP_RESOURCE: string;
