@@ -52,12 +52,12 @@ function hidden(html: string, name: string): string {
   return match[1];
 }
 test("GET /health returns ok JSON", async () => {
-  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/health"), { PLUGIN_DB:{} as D1Database });
+  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/health"), {});
   assert.equal(res.status,200);
   assert.deepEqual(await res.json(),{service:"postlain-plugin",status:"ok"});
 });
 test("unknown route returns 404", async () => {
-  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/missing"), { PLUGIN_DB:{} as D1Database });
+  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/missing"), {});
   assert.equal(res.status,404);
 });
 test("authorization page uses Cloudflare browser-bound consent handle", async () => {
