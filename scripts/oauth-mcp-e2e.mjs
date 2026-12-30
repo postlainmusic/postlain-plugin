@@ -30,7 +30,7 @@ function expectStatus(response, expected, label) {
 }
 function extractInput(html, name) {
   const match = html.match(new RegExp("<input[^>]*name=['\"]" + name + "['\"][^>]*value=['\"]([^'\"]*)['\"]", "i"));
-  assert.ok(match, "Authorization form missing " + name);
+  assert.ok(match, "Authorization form missing " + name + "; HTML received: " + html.slice(0, 3000));
   return match[1];
 }
 let accessToken;
