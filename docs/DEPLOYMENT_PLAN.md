@@ -48,9 +48,9 @@ Completed:
   - `CLOUDFLARE_API_TOKEN`: account-scoped Cloudflare API token with **Workers Editor** access.
 
 Remaining:
-1. Add the two repository secrets under GitHub → Settings → Secrets and variables → Actions.
+1. Confirm the existing `CLOUDFLARE_API_TOKEN` repository secret is available to the deployment job.
 2. Push a reviewed commit to `main` to trigger the green-CI-gated deployment automatically.
-3. Confirm the deployment job actually ran (not skipped), then verify OAuth discovery, PKCE, client registration, owner authorization, token audience, scopes, expiry, revocation and invalid-token rejection.
+3. Confirm the deployment job actually ran (not skipped), then verify OAuth discovery, PKCE, client registration, passwordless consent, token audience, scopes, expiry, revocation and invalid-token rejection.
 4. Run MCP Inspector against the deployed `/mcp` endpoint.
 5. Test CSRF, replay, prompt injection, approval binding, deletion and recovery.
 6. Add the MCP URL to ChatGPT web, install it and execute end-to-end acceptance tests.
