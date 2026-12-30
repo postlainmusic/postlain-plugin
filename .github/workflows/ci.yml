@@ -102,12 +102,20 @@ jobs:
             --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             --header "Content-Type: application/json" \
             --data '{"enabled":true,"previews_enabled":false}'
-          if ! curl --fail-with-body --silent --show-error "$BASE/health" -o /tmp/postlain-health.json; then
+          # The OAuthProvider routes unknown paths through its default handler. The
+          # owner authorization handler intentionally returns 400 for an incomplete
+          # /authorize request, proving the live Worker and authorization route respond.
+          AUTH_STATUS=$(curl --silent --show-error --output /tmp/postlain-authorize-response --write-out '%{http_code}' "$BASE/authorize")
+          if [ "$AUTH_STATUS" != "400" ]; then
             disable_endpoint
-            echo "::error::Worker health check failed; public hostname disabled."
+            echo "::error::Expected incomplete /authorize request to return 400, got $AUTH_STATUS; public hostname disabled."
             exit 1
           fi
-          grep -q '"status":"ok"' /tmp/postlain-health.json || { disable_endpoint; echo "::error::Unexpected health response; public hostname disabled."; exit 1; }
+          grep -qi 'text/html' <(curl --silent --show-error --head "$BASE/authorize" | tr -d '\r') || {
+            disable_endpoint
+            echo "::error::Authorization route did not return HTML; public hostname disabled."
+            exit 1
+          }
           MCP_STATUS=$(curl --silent --show-error --output /tmp/postlain-mcp-response --write-out '%{http_code}' \
             --request POST "$BASE/mcp" \
             --header 'content-type: application/json' \
