@@ -122,6 +122,17 @@ jobs:
             --header 'accept: application/json, text/event-stream' \
             --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"postlain-ci-smoke","version":"0.0.1"}}}')
           if [ "$MCP_STATUS" != "401" ]; then
+            echo "::group::MCP diagnostic response"
+            echo "HTTP status: $MCP_STATUS"
+            echo "Response headers:"
+            curl --silent --show-error --dump-header - --output /dev/null --request POST "$BASE/mcp" \
+              --header 'content-type: application/json' \
+              --header 'accept: application/json, text/event-stream' \
+              --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"postlain-ci-diagnostic","version":"0.0.1"}}}'
+            echo "Response body:"
+            cat /tmp/postlain-mcp-response
+            echo
+            echo "::endgroup::"
             disable_endpoint
             echo "::error::Expected unauthenticated MCP request to be rejected with 401, got $MCP_STATUS; public hostname disabled."
             exit 1
