@@ -78,7 +78,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: "5da953b3d1c0e1c733cf2285f8e7ab39"
           OWNER_ACCESS_CODE: ${{ secrets.OWNER_ACCESS_CODE }}
         run: |
+          set -eu
           umask 077
+          trap 'rm -f .dev.vars' EXIT
           printf 'OWNER_ACCESS_CODE=%s\n' "$OWNER_ACCESS_CODE" > .dev.vars
           npm run deploy -- --secrets-file .dev.vars
-          rm -f .dev.vars
