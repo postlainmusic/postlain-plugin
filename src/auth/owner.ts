@@ -105,9 +105,19 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     const diagnostic = error instanceof Error
       ? { name: error.name, message: error.message, stack: error.stack }
       : { name: "UnknownError", message: String(error) };
+    const cookieHeader = request.headers.get("cookie") ?? "";
+    const handleDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(handle));
+    const handleHash = [...new Uint8Array(handleDigest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const expectedCookieSuffix = handleHash.slice(0, 16);
+    const receivedCookieSuffixes = cookieHeader.split(";").map((part) => part.trim().split("=", 1)[0])
+      .filter((name) => name.startsWith("__Host-oauth-consent-"))
+      .map((name) => name.slice("__Host-oauth-consent-".length));
     console.error("POSTLAIN OAuth consent failure", JSON.stringify({
       stage,
-      hasConsentCookie: (request.headers.get("cookie") ?? "").includes("__Host-oauth-consent-"),
+      hasConsentCookie: receivedCookieSuffixes.length > 0,
+      hasExpectedConsentCookie: receivedCookieSuffixes.includes(expectedCookieSuffix),
+      expectedCookieSuffix,
+      receivedCookieSuffixes,
       handlePresent: Boolean(handle),
       handleLength: handle.length,
       ...diagnostic
