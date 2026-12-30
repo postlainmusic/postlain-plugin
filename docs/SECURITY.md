@@ -7,7 +7,8 @@ The first MCP version exposes only stateless, deterministic, read-only tools. It
 ## Before private data or write tools
 
 Implement and test:
-- OAuth 2.1 authorization conforming to MCP authorization requirements.
+- OAuth 2.1 authorization conforming to MCP authorization requirements, plus a high-entropy owner access code for this single-owner deployment.
+- No Google OAuth or external identity database dependency in personal mode.
 - Protected resource metadata and authorization server discovery.
 - Client registration strategy compatible with ChatGPT (prefer CIMD when supported).
 - Token signature, issuer, audience/resource, expiry, and scope verification on every request.
