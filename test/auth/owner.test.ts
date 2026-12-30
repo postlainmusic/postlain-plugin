@@ -16,7 +16,7 @@ registerHooks({
 
 const { OwnerAuthorizationHandler } = await import("../../src/auth/owner");
 
-const VALID_ACCESS_CODE = "test-owner-access-code-at-least-24-chars-long";
+const VALID_ACCESS_CODE = "Phuc2002";
 const BASE_URL = "https://postlain-plugin.example.workers.dev";
 
 interface StoredAuthRequest {
