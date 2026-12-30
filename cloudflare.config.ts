@@ -15,7 +15,7 @@ export default defineConfig({
     env: {
       MCP_RESOURCE: bindings.text("https://postlain-plugin.postlain-music.workers.dev/mcp"),
       OWNER_ACCESS_CODE: bindings.secret(),
-      OAUTH_KV: bindings.kv(),
+      OAUTH_KV: bindings.kv({ id: "3304c2597c0040c2964e49cd0ae79e17" }),
       PLUGIN_DB: bindings.d1({ name: "postlain-plugin" }),
     }
   }
