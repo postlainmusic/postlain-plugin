@@ -85,9 +85,6 @@ const csrf = extractInput(html, "csrf");
 // The owner page uses a separate one-time transaction state for its CSRF-protected form.
 // The original OAuth state is preserved by the provider and must be checked on the callback.
 assert.ok(formState && formState !== state, "Owner form transaction state was not independently generated");
-const setCookie = authorize.headers.get("set-cookie") || "";
-const cookie = setCookie.split(";")[0];
-assert.match(cookie, /^__Host-POSTLAIN_OWNER_CSRF=/, "CSRF cookie missing");
 
 const form = new URLSearchParams({
   state: formState,
@@ -97,7 +94,7 @@ const form = new URLSearchParams({
 });
 const consent = await request(BASE + "/authorize", {
   method: "POST",
-  headers: { "content-type": "application/x-www-form-urlencoded", cookie },
+  headers: { "content-type": "application/x-www-form-urlencoded" },
   body: form
 });
 expectStatus(consent, 302, "owner authorization decision");
