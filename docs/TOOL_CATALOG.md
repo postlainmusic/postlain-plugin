@@ -23,7 +23,7 @@ Each tool must map to a recognizable user goal, have a narrow schema, state its 
 - Side effects: none.
 - Important: it does not create persistent tasks or execute work.
 
-### `postlain_evidence_review`\n- Purpose: check evidence coverage and traceability metadata against acceptance criteria.\n- Access: public, stateless, read-only.\n- Side effects: none.\n- Important: it does not authenticate sources or prove evidence claims true.\n\n## Planned tools
+### `postlain_evidence_review`\n- Purpose: check evidence coverage and traceability metadata against acceptance criteria.\n- Access: public, stateless, read-only.\n- Side effects: none.\n- Important: it does not authenticate sources or prove evidence claims true.\n\n### `postlain_design_quality_review`\n- Purpose: apply the ten-dimension design quality gate and prioritise remediation.\n- Access: public, stateless, read-only.\n- Side effects: none.\n- Important: it validates the submitted review record; it does not inspect the original design artifact or authenticate evidence.\n\n## Planned tools
 
 Planned tools are not exposed until their backing systems and authorization are implemented.
 
