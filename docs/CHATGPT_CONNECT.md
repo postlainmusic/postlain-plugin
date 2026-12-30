@@ -26,7 +26,9 @@
 
 - "Use POSTLAIN Plugin to show its implemented capabilities and limitations."
 - "Review this task with POSTLAIN Harness: objective ..., scope ..., exclusions ..., acceptance criteria ..., risk level ..."
-- "Create a seven-stage workflow plan for ..."\n- "Review this evidence against these acceptance criteria and flag missing or weak evidence."\n- "Apply the POSTLAIN design quality gate to this review record and identify release blockers."
+- "Create a seven-stage workflow plan for ..."
+- "Review this evidence against these acceptance criteria and flag missing or weak evidence."
+- "Apply the POSTLAIN design quality gate to this review record and identify release blockers."
 
 ## Verification
 

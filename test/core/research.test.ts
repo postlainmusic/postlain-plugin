@@ -1,0 +1,91 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  deduplicateSources,
+  isSourceFresh,
+  reviewResearchBrief,
+  scoreSourceCredibility,
+  validateCitations,
+  type ResearchSource
+} from "../../src/core/research";
+
+const NOW = 1_700_000_000_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function makeSource(overrides: Partial<ResearchSource> = {}): ResearchSource {
+  return {
+    id: "s1",
+    url: "https://developers.cloudflare.com/workers/",
+    title: "Cloudflare Workers Docs",
+    publisher: "Cloudflare",
+    sourceType: "official",
+    retrievedAt: NOW - DAY_MS,
+    publishedAt: NOW - 5 * DAY_MS,
+    contentHash: "abc123",
+    ...overrides
+  };
+}
+
+test("scoreSourceCredibility ranks official fresh HTTPS sources above stale community sources", () => {
+  const official = scoreSourceCredibility(makeSource(), NOW);
+  const staleCommunity = scoreSourceCredibility(
+    makeSource({
+      id: "s2",
+      url: "http://forum.example.com/post",
+      publisher: undefined,
+      contentHash: undefined,
+      sourceType: "community",
+      publishedAt: NOW - 300 * DAY_MS
+    }),
+    NOW
+  );
+
+  assert.ok(official > 0.9);
+  assert.ok(staleCommunity < 0.4);
+  assert.equal(isSourceFresh(makeSource({ publishedAt: NOW - 300 * DAY_MS }), NOW), false);
+});
+
+test("deduplicateSources removes normalized duplicate URLs", () => {
+  const { unique, duplicateUrls } = deduplicateSources([
+    makeSource({ id: "s1", url: "https://example.com/docs/" }),
+    makeSource({ id: "s2", url: "https://EXAMPLE.COM/docs#section" })
+  ]);
+
+  assert.equal(unique.length, 1);
+  assert.equal(duplicateUrls.length, 1);
+});
+
+test("validateCitations detects missing citations and uncited observed facts", () => {
+  const result = validateCitations(
+    [makeSource({ id: "s1" })],
+    [
+      { id: "c1", statement: "Fact with citation", kind: "observed_fact", citationIds: ["s1"] },
+      { id: "c2", statement: "Fact without citation", kind: "observed_fact", citationIds: [] },
+      { id: "c3", statement: "Proposal", kind: "proposal", citationIds: ["missing-id"] }
+    ]
+  );
+
+  assert.equal(result.valid, false);
+  assert.deepEqual(result.uncitedFactIds, ["c2"]);
+  assert.deepEqual(result.missingCitationIds, ["missing-id"]);
+});
+
+test("reviewResearchBrief groups claims by kind and reports grounded status", () => {
+  const review = reviewResearchBrief({
+    topic: "Workers MCP routing",
+    now: NOW,
+    sources: [makeSource()],
+    claims: [
+      { id: "c1", statement: "Route matches /mcp", kind: "observed_fact", citationIds: ["s1"] },
+      { id: "c2", statement: "Owner prefers strict auth", kind: "user_claim", citationIds: [] },
+      { id: "c3", statement: "Add retry on smoke test", kind: "proposal", citationIds: [] },
+      { id: "c4", statement: "KV propagation settles in seconds", kind: "assumption", citationIds: [] }
+    ]
+  });
+
+  assert.equal(review.groundingStatus, "grounded");
+  assert.equal(review.claimsByKind.observed_fact.length, 1);
+  assert.equal(review.claimsByKind.user_claim.length, 1);
+  assert.equal(review.claimsByKind.proposal.length, 1);
+  assert.equal(review.claimsByKind.assumption.length, 1);
+});

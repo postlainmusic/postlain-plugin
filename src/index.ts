@@ -210,7 +210,7 @@ export default new OAuthProvider<Env>({
   requiredScopes: ["mcp:read"],
   clientIdMetadataDocumentEnabled: true,
   resourceMetadata: {
-    resource: env.MCP_RESOURCE,
-    authorization_servers: [new URL(env.MCP_RESOURCE).origin]
+    resource: (env as unknown as Env).MCP_RESOURCE,
+    authorization_servers: [new URL((env as unknown as Env).MCP_RESOURCE).origin]
   }
 });
