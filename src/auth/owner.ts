@@ -67,6 +67,7 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
   if (!handle || !["approve", "deny"].includes(decision)) {
     return page("Invalid authorization", "<p>The consent form is incomplete. Return to ChatGPT and start again.</p>", 400);
   }
+  let stage = decision === "deny" ? "deny_consent" : "approve_consent";
   try {
     if (decision === "deny") {
       const denied = await oauth.denyConsent(request, handle);
@@ -75,6 +76,7 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     const approved = await oauth.approveConsent(request, handle, {
       scope: form.getAll("scope").map(String)
     });
+    stage = "complete_authorization";
     const completed = await oauth.completeAuthorization({
       metadata: { label: "POSTLAIN Owner" },
       props: { userId: "postlain-owner", role: "owner" },
@@ -86,8 +88,17 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     approved.headers.set("Cache-Control", "no-store");
     return new Response(null, { status: 302, headers: approved.headers });
   } catch (error) {
-    console.error("POSTLAIN OAuth consent could not be completed", error);
-    return page("Authorization expired", "<p>This consent could not be verified in this browser, or it has already been used. Return to ChatGPT and start a new connection.</p>", 400);
+    const diagnostic = error instanceof Error
+      ? { name: error.name, message: error.message, stack: error.stack }
+      : { name: "UnknownError", message: String(error) };
+    console.error("POSTLAIN OAuth consent failure", JSON.stringify({
+      stage,
+      hasConsentCookie: (request.headers.get("cookie") ?? "").includes("__Host-oauth-consent-"),
+      handlePresent: Boolean(handle),
+      handleLength: handle.length,
+      ...diagnostic
+    }));
+    return page("Authorization could not be completed", "<p>The authorization request could not be completed safely. Return to ChatGPT and start a new connection.</p>", 400);
   }
 }
 export const OwnerAuthorizationHandler = {
