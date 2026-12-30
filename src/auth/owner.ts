@@ -20,7 +20,7 @@ function randomToken(bytes = 32): string {
   const value = crypto.getRandomValues(new Uint8Array(bytes));
   let binary = "";
   for (const byte of value) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
 }
 
 async function hash(value: string): Promise<string> {
