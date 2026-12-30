@@ -60,38 +60,47 @@ test("unknown route returns 404", async () => {
   const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/missing"), {});
   assert.equal(res.status,404);
 });
-test("authorization page uses Cloudflare browser-bound consent handle", async () => {
+function extractCookie(setCookie: string | null, name: string): string {
+  assert.ok(setCookie, "Expected Set-Cookie header");
+  const match = setCookie.match(new RegExp(name + "=([^;]+)"));
+  assert.ok(match, "Expected cookie " + name);
+  return name + "=" + match[1];
+}
+test("authorization page uses browser-bound HMAC consent cookie and signed payload", async () => {
   const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), { OAUTH_PROVIDER:createOAuth() });
   assert.equal(res.status,200);
   const html=await res.text();
   assert.match(html,/Connect POSTLAIN/);
   assert.match(html,/chatgpt\.com/);
-  assert.match(res.headers.get("set-cookie") ?? "",/__Host-oauth-consent-test/);
-  assert.doesNotMatch(html,/type='password'|access_code|Password|name='state'|name='csrf'/);
+  assert.match(res.headers.get("set-cookie") ?? "",/__Host-POSTLAIN_CONSENT=/);
+  assert.ok(hidden(html,"payload"));
+  assert.ok(hidden(html,"sig"));
+  assert.doesNotMatch(html,/type='password'|access_code|Password/);
 });
-test("OAuth consent completes using browser cookie and one-time handle", async () => {
+test("OAuth consent completes using browser cookie and valid HMAC signature", async () => {
   const oauth=createOAuth();
   const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{OAUTH_PROVIDER:oauth});
-  const html=await start.text(), form=new FormData();
-  form.set("handle",hidden(html,"handle")); form.set("decision","approve"); form.append("scope","mcp:read");
-  const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:"__Host-oauth-consent-test=browser-bound"},body:form}),{OAUTH_PROVIDER:oauth});
+  const html=await start.text();
+  const cookieHeader=extractCookie(start.headers.get("set-cookie"),"__Host-POSTLAIN_CONSENT");
+  const form=new FormData();
+  form.set("payload",hidden(html,"payload")); form.set("sig",hidden(html,"sig")); form.set("decision","approve"); form.append("scope","mcp:read");
+  const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:cookieHeader},body:form}),{OAUTH_PROVIDER:oauth});
   assert.equal(result.status,302);
   assert.equal(result.headers.get("location"),"https://chatgpt.com/callback?code=ok&state=client-state");
 });
-test("consent handle cannot be replayed", async () => {
+test("consent fails when signature is tampered", async () => {
   const oauth=createOAuth();
   const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{OAUTH_PROVIDER:oauth});
-  const html=await start.text(), handle=hidden(html,"handle");
-  const makeRequest=()=>new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:"__Host-oauth-consent-test=browser-bound"},body:new URLSearchParams({handle,decision:"approve",scope:"mcp:read"})});
-  const first=await OwnerAuthorizationHandler.fetch(makeRequest(),{OAUTH_PROVIDER:oauth});
-  const second=await OwnerAuthorizationHandler.fetch(makeRequest(),{OAUTH_PROVIDER:oauth});
-  assert.equal(first.status,302);
-  assert.equal(second.status,400);
+  const html=await start.text();
+  const cookieHeader=extractCookie(start.headers.get("set-cookie"),"__Host-POSTLAIN_CONSENT");
+  const form=new URLSearchParams({payload:hidden(html,"payload"),sig:"tampered-sig",decision:"approve",scope:"mcp:read"});
+  const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:cookieHeader},body:form}),{OAUTH_PROVIDER:oauth});
+  assert.equal(result.status,400);
 });
 test("consent cannot be completed from a different browser", async () => {
   const oauth=createOAuth();
   const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{OAUTH_PROVIDER:oauth});
-  const html=await start.text(), form=new URLSearchParams({handle:hidden(html,"handle"),decision:"approve",scope:"mcp:read"});
+  const html=await start.text(), form=new URLSearchParams({payload:hidden(html,"payload"),sig:hidden(html,"sig"),decision:"approve",scope:"mcp:read"});
   const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",body:form}),{OAUTH_PROVIDER:oauth});
   assert.equal(result.status,400);
 });

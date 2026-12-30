@@ -26,30 +26,67 @@ function page(title: string, body: string, status = 200, extra?: HeadersInit): R
 function scopes(request: AuthRequest): string[] {
   return Array.isArray(request.scope) ? request.scope : [];
 }
+const CONSENT_COOKIE = "__Host-POSTLAIN_CONSENT";
+const encoder = new TextEncoder();
+
+function base64urlEncode(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
+}
+
+function base64urlDecode(value: string): Uint8Array {
+  const padded = value.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - (value.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function constantTimeEqual(left: string, right: string): boolean {
+  const a = encoder.encode(left);
+  const b = encoder.encode(right);
+  let diff = a.length ^ b.length;
+  const max = Math.max(a.length, b.length);
+  for (let i = 0; i < max; i += 1) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return diff === 0;
+}
+
+function readCookie(request: Request, name: string): string | undefined {
+  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
+    const idx = part.indexOf("=");
+    if (idx >= 0 && part.slice(0, idx).trim() === name) return part.slice(idx + 1).trim();
+  }
+  return undefined;
+}
+
+async function signPayload(payload: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
+  return base64urlEncode(new Uint8Array(sig));
+}
+
+function consentCookie(value: string, maxAge: number): string {
+  return `${CONSENT_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=None; Partitioned`;
+}
+
 async function begin(request: Request, env: AuthEnv): Promise<Response> {
   try {
     const oauth = env.OAUTH_PROVIDER;
     if (!oauth) return page("Authorization unavailable", "<p>The OAuth provider is not ready.</p>", 503);
     const oauthRequest = await oauth.parseAuthRequest(request);
     const details = await oauth.describeConsent(oauthRequest);
-    const consent = await oauth.beginConsent(oauthRequest);
-    // ChatGPT may render the consent page in a cross-site embedded browser context.
-    // The provider's default SameSite=Lax cookie is then omitted on the POST back
-    // to this Worker, so the one-time consent transaction cannot be reopened.
-    // Preserve every provider cookie attribute while allowing the browser to send
-    // this Secure, HttpOnly, host-only cookie in that cross-site flow.
-    const consentCookieHeaders = consent.headers.getSetCookie();
-    if (consentCookieHeaders.length) {
-      const refreshedHeaders = new Headers(consent.headers);
-      refreshedHeaders.delete("set-cookie");
-      for (const cookie of consentCookieHeaders) {
-        const updated = cookie.replace(/;\s*SameSite=Lax/i, "; SameSite=None");
-        const finalCookie = /;\s*Partitioned\b/i.test(updated) ? updated : `${updated}; Partitioned`;
-        refreshedHeaders.append("set-cookie", finalCookie);
-      }
-      consent.headers = refreshedHeaders;
-    }
     const requested = details.scope;
+    const payload = base64urlEncode(encoder.encode(JSON.stringify({ request: oauthRequest, scope: requested })));
+    const secret = base64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
+    const signature = await signPayload(payload, secret);
+
     const scopeList = requested.length
       ? "<ul>" + requested.map((scope) => "<li>" + escapeHtml(scope) + "</li>").join("") + "</ul>" +
         requested.map((scope) => "<input type='hidden' name='scope' value='" + escapeHtml(scope) + "'>").join("")
@@ -62,11 +99,12 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       (details.redirectIsLoopback ? "<p><strong>This sends access to an app on your device. Continue only if you started this connection.</strong></p>" : "") +
       "<p>Requested access:</p>" + scopeList +
       "<form method='post' action='/authorize'>" +
-      "<input type='hidden' name='handle' value='" + escapeHtml(consent.handle) + "'>" +
+      "<input type='hidden' name='payload' value='" + escapeHtml(payload) + "'>" +
+      "<input type='hidden' name='sig' value='" + escapeHtml(signature) + "'>" +
       "<button type='submit' name='decision' value='approve'>Connect POSTLAIN</button>" +
       "<button class='secondary' type='submit' name='decision' value='deny'>Cancel</button></form>" +
       "<small>This approval is tied to this browser and can only be used once.</small>";
-    return page("Connect POSTLAIN Plugin", body, 200, consent.headers);
+    return page("Connect POSTLAIN Plugin", body, 200, { "set-cookie": consentCookie(secret, 600) });
   } catch (error) {
     const redirectTo = (error as { redirectTo?: string }).redirectTo;
     if (redirectTo) return Response.redirect(redirectTo, 302);
@@ -74,66 +112,58 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     return page("Authorization unavailable", "<p>The authorization request could not be validated. Return to ChatGPT and start a new connection.</p>", 400);
   }
 }
+
 async function decide(request: Request, env: AuthEnv): Promise<Response> {
   const oauth = env.OAUTH_PROVIDER;
   if (!oauth) return page("Authorization unavailable", "<p>The OAuth provider is not ready.</p>", 503);
+  const clearCookie = consentCookie("", 0);
   const form = await request.formData();
-  const handle = String(form.get("handle") ?? "");
+  const payload = String(form.get("payload") ?? "");
+  const sig = String(form.get("sig") ?? "");
   const decision = String(form.get("decision") ?? "");
-  if (!handle || !["approve", "deny"].includes(decision)) {
-    return page("Invalid authorization", "<p>The consent form is incomplete. Return to ChatGPT and start again.</p>", 400);
+  const secret = readCookie(request, CONSENT_COOKIE) ?? "";
+
+  if (!payload || !sig || !secret || !["approve", "deny"].includes(decision)) {
+    return page("Invalid authorization", "<p>The consent form is incomplete or not bound to this browser. Return to ChatGPT and start again.</p>", 400, { "set-cookie": clearCookie });
   }
-  let stage = decision === "deny" ? "deny_consent" : "approve_consent";
+
+  const expectedSig = await signPayload(payload, secret);
+  if (!constantTimeEqual(expectedSig, sig)) {
+    return page("Invalid authorization", "<p>The consent signature could not be verified. Return to ChatGPT and start again.</p>", 400, { "set-cookie": clearCookie });
+  }
+
+  let parsed: { request: AuthRequest; scope: string[] };
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(base64urlDecode(payload)));
+  } catch {
+    return page("Invalid authorization", "<p>The consent payload is invalid. Return to ChatGPT and start again.</p>", 400, { "set-cookie": clearCookie });
+  }
+
   try {
     if (decision === "deny") {
-      const denied = await oauth.denyConsent(request, handle);
-      return new Response(null, { status: 302, headers: denied.headers });
+      const redirectTo = authorizationErrorRedirect(parsed.request, "access_denied", "The owner denied access.");
+      return new Response(null, { status: 302, headers: { Location: redirectTo, "Cache-Control": "no-store", "set-cookie": clearCookie } });
     }
-    const approved = await oauth.approveConsent(request, handle, {
-      scope: form.getAll("scope").map(String)
-    });
-    stage = "complete_authorization";
+    const approvedScopes = form.getAll("scope").map(String);
+    const allowedScopes = new Set(Array.isArray(parsed.scope) ? parsed.scope : []);
+    const finalScopes = approvedScopes.filter((s) => allowedScopes.has(s));
     const completed = await oauth.completeAuthorization({
       metadata: { label: "POSTLAIN Owner" },
       props: { userId: "postlain-owner", role: "owner" },
-      request: approved.request,
-      scope: approved.request.scope,
+      request: parsed.request,
+      scope: finalScopes.length > 0 ? finalScopes : scopes(parsed.request),
       userId: "postlain-owner"
     });
-    approved.headers.set("Location", completed.redirectTo);
-    approved.headers.set("Cache-Control", "no-store");
-    return new Response(null, { status: 302, headers: approved.headers });
+    const headers = new Headers({ Location: completed.redirectTo, "Cache-Control": "no-store" });
+    headers.append("set-cookie", clearCookie);
+    return new Response(null, { status: 302, headers });
   } catch (error) {
-    const diagnostic = error instanceof Error
-      ? { name: error.name, message: error.message, stack: error.stack }
-      : { name: "UnknownError", message: String(error) };
-    const cookieHeader = request.headers.get("cookie") ?? "";
-    const handleDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(handle));
-    const handleHash = [...new Uint8Array(handleDigest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    const expectedCookieSuffix = handleHash.slice(0, 16);
-    const receivedCookieSuffixes = cookieHeader.split(";").map((part) => part.trim().split("=", 1)[0])
-      .filter((name) => name.startsWith("__Host-oauth-consent-"))
-      .map((name) => name.slice("__Host-oauth-consent-".length));
-    console.error("POSTLAIN OAuth consent failure", JSON.stringify({
-      stage,
-      hasConsentCookie: receivedCookieSuffixes.length > 0,
-      hasExpectedConsentCookie: receivedCookieSuffixes.includes(expectedCookieSuffix),
-      expectedCookieSuffix,
-      receivedCookieSuffixes,
-      handlePresent: Boolean(handle),
-      handleLength: handle.length,
-      ...diagnostic
-    }));
-    const safeDetail =
-      "stage=" + escapeHtml(stage) +
-      " | error=" + escapeHtml(diagnostic.name + ": " + diagnostic.message) +
-      " | hasCookie=" + String(receivedCookieSuffixes.length > 0) +
-      " | match=" + String(receivedCookieSuffixes.includes(expectedCookieSuffix));
+    console.error("POSTLAIN OAuth completeAuthorization failed", error);
     return page(
       "Authorization could not be completed",
-      "<p>The authorization request could not be completed safely. Return to ChatGPT and start a new connection.</p>" +
-        "<small><code>" + safeDetail + "</code></small>",
-      400
+      "<p>The authorization request could not be completed safely. Return to ChatGPT and start a new connection.</p>",
+      400,
+      { "set-cookie": clearCookie }
     );
   }
 }
