@@ -3,8 +3,8 @@ import { createHash, randomBytes } from "node:crypto";
 
 const BASE = "https://postlain-plugin.postlain-music.workers.dev";
 const RESOURCE = BASE + "/mcp";
-const OWNER_ACCESS_CODE = process.env.POSTLAIN_E2E_PASSWORD;
-assert.ok(OWNER_ACCESS_CODE, "POSTLAIN_E2E_PASSWORD repository variable is required for production E2E");
+const OWNER_ACCESS_CODE = process.env.OWNER_ACCESS_CODE;
+assert.ok(OWNER_ACCESS_CODE, "OWNER_ACCESS_CODE repository secret is required for production E2E");
 
 const b64url = (value) => Buffer.from(value).toString("base64url");
 const verifier = b64url(randomBytes(32));
