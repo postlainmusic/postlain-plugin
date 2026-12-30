@@ -34,10 +34,10 @@ export function reviewHarness(input: HarnessReviewInput): HarnessReview {
   const requiredGates: string[] = [];
 
   if (!input.objective.trim()) blockers.push("A clear objective is required.");
-  if (input.scope.every((item) => !item.trim())) {
+  if (input.scope.length === 0 || input.scope.every((item) => !item.trim())) {
     blockers.push("At least one non-empty in-scope item is required.");
   }
-  if (input.acceptanceCriteria.every((item) => !item.trim())) {
+  if (input.acceptanceCriteria.length === 0 || input.acceptanceCriteria.every((item) => !item.trim())) {
     blockers.push("At least one testable acceptance criterion is required.");
   }
 
