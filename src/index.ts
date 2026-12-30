@@ -3,6 +3,7 @@ import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
 import { reviewHarness } from "./core/harness";
 import { buildWorkflow } from "./core/workflow";
+import { reviewEvidence } from "./core/evidence";
 
 type Env = Record<string, never>;
 
@@ -106,6 +107,34 @@ function createServer() {
       return {
         content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
         structuredContent: result
+      };
+    }
+  );
+
+
+  server.registerTool(
+    "postlain_evidence_review",
+    {
+      title: "Review Evidence Against Acceptance Criteria",
+      description:
+        "Check whether each acceptance criterion has traceable evidence metadata and whether high-risk criteria have independent evidence. This checks coverage only; it does not authenticate sources or prove claims true.",
+      inputSchema: {
+        acceptanceCriteria: z.array(z.string().trim().min(1).max(1000)).min(1).max(50),
+        evidence: z.array(z.object({
+          criterion: z.string().trim().min(1).max(1000),
+          summary: z.string().trim().min(1).max(2000),
+          source: z.string().trim().min(1).max(2000),
+          method: z.enum(["automated_test", "manual_inspection", "external_confirmation", "other"]),
+          independent: z.boolean().default(false)
+        })).max(250).default([]),
+        riskLevel: RiskLevel.default("medium")
+      }
+    },
+    async (input) => {
+      const review = reviewEvidence(input);
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(review, null, 2) }],
+        structuredContent: review
       };
     }
   );
