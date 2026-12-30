@@ -4,6 +4,8 @@ import { z } from "zod";
 import { reviewHarness } from "./core/harness";
 import { buildWorkflow } from "./core/workflow";
 
+type Env = Record<string, never>;
+
 const RiskLevel = z.enum(["low", "medium", "high", "critical"]);
 
 function createServer() {
@@ -57,20 +59,17 @@ function createServer() {
       description:
         "Evaluate whether a proposed task has enough objective, scope, exclusions, acceptance criteria, risk handling, and approval gates to proceed. This is a deterministic readiness check, not permission to execute.",
       inputSchema: {
-        objective: z.string().min(1).max(4000),
-        scope: z.array(z.string().min(1).max(1000)).min(1).max(50),
-        exclusions: z.array(z.string().min(1).max(1000)).max(50).default([]),
-        acceptanceCriteria: z.array(z.string().min(1).max(1000)).max(50).default([]),
+        objective: z.string().trim().min(1).max(4000),
+        scope: z.array(z.string().trim().min(1).max(1000)).min(1).max(50),
+        exclusions: z.array(z.string().trim().min(1).max(1000)).max(50).default([]),
+        acceptanceCriteria: z.array(z.string().trim().min(1).max(1000)).max(50).default([]),
         riskLevel: RiskLevel.default("medium"),
-        requestedActions: z.array(z.string().min(1).max(100)).max(30).default([]),
+        requestedActions: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
         rollbackPlan: z.string().max(4000).optional()
       }
     },
     async (input) => {
-      const review = reviewHarness({
-        ...input,
-        acceptanceCriteria: input.acceptanceCriteria
-      });
+      const review = reviewHarness(input);
       return {
         content: [{ type: "text", text: JSON.stringify(review, null, 2) }],
         structuredContent: review
@@ -85,10 +84,10 @@ function createServer() {
       description:
         "Create a structured seven-stage workflow from Input through Completion. Use it to organize work and identify approval and verification gates. It does not execute actions or create persistent tasks.",
       inputSchema: {
-        objective: z.string().min(1).max(4000),
-        deliverable: z.string().min(1).max(2000),
-        constraints: z.array(z.string().min(1).max(1000)).max(50).default([]),
-        acceptanceCriteria: z.array(z.string().min(1).max(1000)).max(50).default([]),
+        objective: z.string().trim().min(1).max(4000),
+        deliverable: z.string().trim().min(1).max(2000),
+        constraints: z.array(z.string().trim().min(1).max(1000)).max(50).default([]),
+        acceptanceCriteria: z.array(z.string().trim().min(1).max(1000)).max(50).default([]),
         riskLevel: RiskLevel.default("medium")
       }
     },
@@ -121,7 +120,7 @@ const mcpHandler = createMcpHandler(createServer, {
 });
 
 export default {
-  async fetch(request: Request, env: unknown, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/health") {
@@ -139,4 +138,4 @@ export default {
 
     return mcpHandler(request, env, ctx);
   }
-} satisfies ExportedHandler;
+} satisfies ExportedHandler<Env>;
