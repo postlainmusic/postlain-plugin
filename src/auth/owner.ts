@@ -33,6 +33,20 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     const oauthRequest = await oauth.parseAuthRequest(request);
     const details = await oauth.describeConsent(oauthRequest);
     const consent = await oauth.beginConsent(oauthRequest);
+    // ChatGPT may render the consent page in a cross-site embedded browser context.
+    // The provider's default SameSite=Lax cookie is then omitted on the POST back
+    // to this Worker, so the one-time consent transaction cannot be reopened.
+    // Preserve every provider cookie attribute while allowing the browser to send
+    // this Secure, HttpOnly, host-only cookie in that cross-site flow.
+    const consentCookieHeaders = consent.headers.getSetCookie();
+    if (consentCookieHeaders.length) {
+      const refreshedHeaders = new Headers(consent.headers);
+      refreshedHeaders.delete("set-cookie");
+      for (const cookie of consentCookieHeaders) {
+        refreshedHeaders.append("set-cookie", cookie.replace(/;\\s*SameSite=Lax/i, "; SameSite=None"));
+      }
+      consent.headers = refreshedHeaders;
+    }
     const requested = details.scope;
     const scopeList = requested.length
       ? "<ul>" + requested.map((scope) => "<li>" + escapeHtml(scope) + "</li>").join("") + "</ul>" +
