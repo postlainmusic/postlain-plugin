@@ -4,6 +4,7 @@ import { z } from "zod";
 import { reviewHarness } from "./core/harness";
 import { buildWorkflow } from "./core/workflow";
 import { reviewEvidence } from "./core/evidence";
+import { DESIGN_DIMENSIONS, reviewQuality } from "./core/quality";
 
 type Env = Record<string, never>;
 
@@ -32,6 +33,7 @@ function createServer() {
           "Deterministic Harness review for task readiness and required gates",
           "Structured workflow planning",
           "Evidence coverage and traceability review",
+          "Design quality review gate against a fixed rubric",
           "Capability and limitation disclosure"
         ],
         not_implemented: [
@@ -133,6 +135,42 @@ function createServer() {
     },
     async (input) => {
       const review = reviewEvidence(input);
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(review, null, 2) }],
+        structuredContent: review
+      };
+    }
+  );
+
+
+  server.registerTool(
+    "postlain_design_quality_review",
+    {
+      title: "Review Design Quality",
+      description:
+        "Apply the POSTLAIN design quality gate across objective fit, audience fit, hierarchy, visual system, interaction, accessibility, performance, originality, implementation readiness, and evidence. The tool validates the submitted review record; it does not inspect the original design artifact.",
+      inputSchema: {
+        deliverable: z.string().trim().min(1).max(2000),
+        findings: z.array(z.object({
+          dimension: z.enum(DESIGN_DIMENSIONS),
+          status: z.enum(["pass", "partial", "fail", "unverified"]),
+          finding: z.string().trim().min(1).max(2000),
+          evidenceReference: z.string().trim().max(2000).optional(),
+          severity: z.enum(["low", "medium", "high", "critical"]).default("medium")
+        })).max(10)
+      }
+    },
+    async (input) => {
+      const review = reviewQuality({
+        deliverable: input.deliverable,
+        findings: input.findings.map((item) => ({
+          dimension: item.dimension,
+          status: item.status,
+          finding: item.finding,
+          evidenceReference: item.evidenceReference,
+          severity: item.severity
+        }))
+      });
       return {
         content: [{ type: "text" as const, text: JSON.stringify(review, null, 2) }],
         structuredContent: review
