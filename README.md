@@ -29,7 +29,7 @@ Build and connect a working remote MCP server to ChatGPT before expanding the pr
 The initial foundation exposes deterministic, read-only tools for:
 - discovering real Plugin capabilities and limitations;
 - reviewing a task against Harness requirements;
-- producing a structured workflow plan;\n- checking evidence coverage against acceptance criteria without pretending to prove the evidence true;
+- producing a structured workflow plan;\n- checking evidence coverage against acceptance criteria without pretending to prove the evidence true;\n- applying a fixed design-quality gate across ten dimensions, with explicit evidence limitations;
 - evaluating whether a submitted result has enough evidence for review.
 
 These tools must not pretend to persist memory, execute external actions, or provide research results when those systems have not been implemented.
