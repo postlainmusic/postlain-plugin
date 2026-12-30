@@ -2,7 +2,6 @@
 
 ## Prerequisites
 
-- Configure the Worker secret `OWNER_ACCESS_CODE` with at least 32 random bytes encoded as base64url. Do not commit it or send it in chat.
 - No Google OAuth client, Google callback URL, or POSTLAIN ID database is needed.
 
 - A deployed public HTTPS MCP endpoint.
@@ -17,7 +16,7 @@
 2. Open Plugins and choose the option to add a custom MCP server.
 3. Enter the name **POSTLAIN Plugin** and a short description.
 4. Enter the public HTTPS endpoint, including `/mcp`.
-5. Select the server's OAuth 2.1 flow. During authorization, enter the private owner access code in the POSTLAIN page.
+5. Select the server's OAuth 2.1 flow. Review the requested scope and press Connect POSTLAIN.
 6. Review the risk warning and create it as a plugin.
 7. Inspect the discovered tools and install the plugin.
 8. Start a new conversation, select POSTLAIN Plugin with `@`, and test direct and indirect requests.
@@ -44,4 +43,4 @@ A successful tool scan does not prove that every tool works. Test every tool and
 
 ## Current limitation
 
-The repository is not deployed. Do not attempt to connect it until a real HTTPS endpoint is available, the owner secret is configured, and MCP Inspector checks pass.
+The repository is not deployed. Do not attempt to connect it until a real HTTPS endpoint is available, the passwordless OAuth flow is deployed, and MCP Inspector checks pass.
