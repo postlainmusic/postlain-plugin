@@ -51,7 +51,7 @@ function createServer() {
           "External tool execution",
           "Google account linking (intentionally not used in personal owner-only mode)",
           "Agent-to-agent orchestration",
-          "Cloudflare production deployment"
+          "Production operational automation beyond deployment"
         ],
         security_posture:
           "The current tools are stateless and read-only. They do not access private user data or execute external actions.",
@@ -123,7 +123,6 @@ function createServer() {
     }
   );
 
-
   server.registerTool(
     "postlain_evidence_review",
     {
@@ -150,7 +149,6 @@ function createServer() {
       };
     }
   );
-
 
   server.registerTool(
     "postlain_design_quality_review",
@@ -197,7 +195,8 @@ const mcpHandler = createMcpHandler(createServer, {
 });
 
 export default new OAuthProvider<Env>({
-  apiRoute: "/mcp",
+  // OAuth Provider 1.x accepts protected routes as a route list.
+  apiRoute: ["/mcp"],
   apiHandler: {
     fetch(request: Request, workerEnv: Env, ctx: ExecutionContext): Promise<Response> {
       return mcpHandler(request, workerEnv, ctx);
