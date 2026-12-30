@@ -139,6 +139,4 @@ jobs:
           echo "Health, authorization route, and unauthenticated MCP rejection passed."
       - name: Full OAuth and authenticated MCP protocol test
         if: steps.credentials.outputs.ready == 'true'
-        env:
-          OWNER_ACCESS_CODE: ${{ secrets.OWNER_ACCESS_CODE }}
         run: node scripts/oauth-mcp-e2e.mjs
