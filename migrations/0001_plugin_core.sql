@@ -1,14 +1,14 @@
 -- POSTLAIN Plugin private data store. This migration is applied only to the new postlain-plugin D1 database.
 PRAGMA foreign_keys = ON;
 
-CREATE TABLE IF NOT EXISTS upstream_oauth_requests (
+CREATE TABLE IF NOT EXISTS owner_auth_requests (
   state_hash TEXT PRIMARY KEY NOT NULL,
   request_json TEXT NOT NULL,
   csrf_hash TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_upstream_oauth_expiry ON upstream_oauth_requests(expires_at);
+CREATE INDEX IF NOT EXISTS idx_upstream_oauth_expiry ON owner_auth_requests(expires_at);
 
 CREATE TABLE IF NOT EXISTS memories (
   id TEXT PRIMARY KEY NOT NULL,
