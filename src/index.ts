@@ -12,7 +12,6 @@ import { OwnerAuthorizationHandler } from "./auth/owner";
 type Env = {
   OAUTH_KV: KVNamespace;
   PLUGIN_DB: D1Database;
-  OWNER_ACCESS_CODE: string;
   MCP_RESOURCE: string;
   OAUTH_PROVIDER?: OAuthHelpers;
 };
