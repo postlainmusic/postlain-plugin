@@ -1,0 +1,230 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+
+const BASE = "https://postlain-plugin.postlain-music.workers.dev";
+const RESOURCE = BASE + "/mcp";
+const OWNER_ACCESS_CODE = process.env.OWNER_ACCESS_CODE;
+assert.ok(OWNER_ACCESS_CODE && OWNER_ACCESS_CODE.length >= 24, "OWNER_ACCESS_CODE is required");
+
+const b64url = (value) => Buffer.from(value).toString("base64url");
+const verifier = b64url(randomBytes(32));
+const challenge = b64url(createHash("sha256").update(verifier).digest());
+const state = b64url(randomBytes(24));
+
+async function request(url, init = {}) {
+  return fetch(url, { redirect: "manual", ...init });
+}
+function expectStatus(response, expected, label) {
+  assert.equal(response.status, expected, label + ": expected HTTP " + expected + ", got " + response.status);
+}
+function extractInput(html, name) {
+  const match = html.match(new RegExp("<input[^>]*name=['\"]" + name + "['\"][^>]*value=['\"]([^'\"]*)['\"]", "i"));
+  assert.ok(match, "Authorization form missing " + name);
+  return match[1];
+}
+let accessToken;
+let protocolVersion;
+async function rpc(method, params, id) {
+  const response = await request(BASE + "/mcp", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + accessToken,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": protocolVersion
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id, method, params })
+  });
+  assert.equal(response.status, 200, method + ": HTTP " + response.status);
+  const body = await response.text();
+  let payload;
+  if (response.headers.get("content-type")?.includes("text/event-stream")) {
+    const data = body.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
+    payload = JSON.parse(data);
+  } else payload = JSON.parse(body);
+  assert.equal(payload.jsonrpc, "2.0", method + ": invalid JSON-RPC response");
+  assert.ok(!payload.error, method + ": " + JSON.stringify(payload.error));
+  return payload.result;
+}
+
+// Dynamic Client Registration
+const registration = await request(BASE + "/oauth/register", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    client_name: "POSTLAIN production protocol verification",
+    redirect_uris: ["https://example.com/postlain-oauth-callback"],
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    token_endpoint_auth_method: "none"
+  })
+});
+expectStatus(registration, 201, "dynamic client registration");
+const client = await registration.json();
+assert.ok(client.client_id, "DCR response missing client_id");
+
+// Owner authorization with PKCE
+const authorizeUrl = new URL(BASE + "/authorize");
+for (const [key, value] of Object.entries({
+  response_type: "code",
+  client_id: client.client_id,
+  redirect_uri: "https://example.com/postlain-oauth-callback",
+  scope: "mcp:read",
+  state,
+  code_challenge: challenge,
+  code_challenge_method: "S256",
+  resource: RESOURCE
+})) authorizeUrl.searchParams.set(key, value);
+
+const authorize = await request(authorizeUrl);
+expectStatus(authorize, 200, "owner authorization page");
+assert.match(authorize.headers.get("content-type") || "", /text\/html/i);
+const html = await authorize.text();
+const formState = extractInput(html, "state");
+const csrf = extractInput(html, "csrf");
+assert.equal(formState, state, "OAuth state mismatch");
+const setCookie = authorize.headers.get("set-cookie") || "";
+const cookie = setCookie.split(";")[0];
+assert.match(cookie, /^__Host-POSTLAIN_OWNER_CSRF=/, "CSRF cookie missing");
+
+const form = new URLSearchParams({
+  state: formState,
+  csrf,
+  access_code: OWNER_ACCESS_CODE,
+  decision: "allow"
+});
+const consent = await request(BASE + "/authorize", {
+  method: "POST",
+  headers: { "content-type": "application/x-www-form-urlencoded", cookie },
+  body: form
+});
+expectStatus(consent, 302, "owner authorization decision");
+const callback = new URL(consent.headers.get("location"));
+assert.equal(callback.origin, "https://example.com");
+assert.equal(callback.pathname, "/postlain-oauth-callback");
+assert.equal(callback.searchParams.get("state"), state);
+const code = callback.searchParams.get("code");
+assert.ok(code, "Authorization callback missing code");
+
+// Exchange code for tokens
+const tokenResponse = await request(BASE + "/oauth/token", {
+  method: "POST",
+  headers: { "content-type": "application/x-www-form-urlencoded" },
+  body: new URLSearchParams({
+    grant_type: "authorization_code",
+    client_id: client.client_id,
+    code,
+    redirect_uri: "https://example.com/postlain-oauth-callback",
+    code_verifier: verifier,
+    resource: RESOURCE
+  })
+});
+expectStatus(tokenResponse, 200, "authorization code exchange");
+const tokens = await tokenResponse.json();
+assert.ok(tokens.access_token, "Token response missing access_token");
+assert.ok(tokens.refresh_token, "Token response missing refresh_token");
+assert.equal(tokens.token_type?.toLowerCase(), "bearer");
+accessToken = tokens.access_token;
+
+// MCP initialize
+const initResponse = await request(BASE + "/mcp", {
+  method: "POST",
+  headers: {
+    authorization: "Bearer " + accessToken,
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream"
+  },
+  body: JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "postlain-production-e2e", version: "1.0.0" }
+    }
+  })
+});
+expectStatus(initResponse, 200, "MCP initialize");
+const initBody = await initResponse.text();
+let initPayload;
+if (initResponse.headers.get("content-type")?.includes("text/event-stream")) {
+  const dataLine = initBody.split(/\r?\n/).find((line) => line.startsWith("data:"));
+  assert.ok(dataLine, "MCP initialize returned no SSE data");
+  initPayload = JSON.parse(dataLine.slice(5).trim());
+} else initPayload = JSON.parse(initBody);
+assert.ok(initPayload.result?.protocolVersion, "MCP initialize response missing protocolVersion");
+protocolVersion = initPayload.result.protocolVersion;
+
+// List and invoke all five production tools
+const list = await rpc("tools/list", {}, 2);
+const names = (list.tools || []).map((tool) => tool.name).sort();
+const expected = [
+  "postlain_capabilities",
+  "postlain_design_quality_review",
+  "postlain_evidence_review",
+  "postlain_harness_review",
+  "postlain_workflow_plan"
+].sort();
+assert.deepEqual(names, expected, "MCP tool inventory mismatch");
+
+const calls = [
+  ["postlain_capabilities", {}],
+  ["postlain_harness_review", {
+    objective: "Verify production MCP tool execution.",
+    scope: ["Run an authenticated deterministic review."],
+    exclusions: [],
+    acceptanceCriteria: ["Tool returns a structured review."],
+    riskLevel: "low"
+  }],
+  ["postlain_workflow_plan", {
+    objective: "Verify production workflow planning.",
+    deliverable: "A test workflow plan.",
+    constraints: [],
+    acceptanceCriteria: ["Seven workflow stages are returned."],
+    riskLevel: "low"
+  }],
+  ["postlain_evidence_review", {
+    acceptanceCriteria: ["MCP tool returns a structured evidence review."],
+    evidence: [{
+      criterion: "MCP tool returns a structured evidence review.",
+      summary: "Production OAuth-authenticated call succeeded.",
+      source: "GitHub Actions production E2E test",
+      method: "automated_test",
+      independent: false
+    }],
+    riskLevel: "low"
+  }],
+  ["postlain_design_quality_review", {
+    deliverable: "Production E2E test record.",
+    findings: [{
+      dimension: "evidence",
+      status: "pass",
+      finding: "The authenticated production tool call returned a structured result.",
+      evidenceReference: "CI production E2E run",
+      severity: "low"
+    }]
+  }]
+];
+
+for (let index = 0; index < calls.length; index += 1) {
+  const [name, args] = calls[index];
+  const result = await rpc("tools/call", { name, arguments: args }, index + 3);
+  assert.ok(result && Array.isArray(result.content), name + ": missing MCP content");
+  assert.notEqual(result.isError, true, name + ": tool returned isError");
+}
+
+console.log(JSON.stringify({
+  status: "passed",
+  checks: [
+    "dynamic_client_registration",
+    "owner_authorization_with_csrf_and_pkce",
+    "authorization_code_exchange",
+    "access_and_refresh_token_issued",
+    "mcp_initialize",
+    "tools_list",
+    "all_five_tools_called"
+  ],
+  protocolVersion,
+  tools: names
+}, null, 2));
