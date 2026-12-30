@@ -7,14 +7,12 @@ import { reviewHarness } from "./core/harness";
 import { buildWorkflow } from "./core/workflow";
 import { reviewEvidence } from "./core/evidence";
 import { DESIGN_DIMENSIONS, reviewQuality } from "./core/quality";
-import { GoogleAuthorizationHandler } from "./auth/google";
+import { OwnerAuthorizationHandler } from "./auth/owner";
 
 type Env = {
   OAUTH_KV: KVNamespace;
   PLUGIN_DB: D1Database;
-  POSTLAIN_ID_DB: D1Database;
-  GOOGLE_CLIENT_ID: string;
-  GOOGLE_CLIENT_SECRET: string;
+  OWNER_ACCESS_CODE: string;
   MCP_RESOURCE: string;
 };
 
@@ -50,7 +48,7 @@ function createServer() {
           "Persistent memory and cross-session retrieval",
           "External research provider integration",
           "External tool execution",
-          "OAuth account linking",
+          "Google account linking (intentionally not used in personal owner-only mode)",
           "Agent-to-agent orchestration",
           "Cloudflare production deployment"
         ],
@@ -204,7 +202,7 @@ export default new OAuthProvider<Env>({
       return mcpHandler(request, workerEnv, ctx);
     }
   },
-  defaultHandler: GoogleAuthorizationHandler as any,
+  defaultHandler: OwnerAuthorizationHandler,
   authorizeEndpoint: "/authorize",
   tokenEndpoint: "/oauth/token",
   clientRegistrationEndpoint: "/oauth/register",
