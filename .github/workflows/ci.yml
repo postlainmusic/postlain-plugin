@@ -79,6 +79,6 @@ jobs:
           OWNER_ACCESS_CODE: ${{ secrets.OWNER_ACCESS_CODE }}
         run: |
           umask 077
-          printf 'OWNER_ACCESS_CODE=%s\\n' "$OWNER_ACCESS_CODE" > .dev.vars
+          printf 'OWNER_ACCESS_CODE=%s\n' "$OWNER_ACCESS_CODE" > .dev.vars
           npm run deploy -- --secrets-file .dev.vars
           rm -f .dev.vars
