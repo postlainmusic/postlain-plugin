@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import OAuthProvider from "@cloudflare/workers-oauth-provider";
+import OAuthProvider, { type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
@@ -14,6 +14,7 @@ type Env = {
   PLUGIN_DB: D1Database;
   OWNER_ACCESS_CODE: string;
   MCP_RESOURCE: string;
+  OAUTH_PROVIDER?: OAuthHelpers;
 };
 
 const RiskLevel = z.enum(["low", "medium", "high", "critical"]);
