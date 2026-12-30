@@ -105,13 +105,13 @@ jobs:
           # The OAuthProvider routes unknown paths through its default handler. The
           # owner authorization handler intentionally returns 400 for an incomplete
           # /authorize request, proving the live Worker and authorization route respond.
-          AUTH_STATUS=$(curl --silent --show-error --output /tmp/postlain-authorize-response --write-out '%{http_code}' "$BASE/authorize")
+          AUTH_STATUS=$(curl --silent --show-error --dump-header /tmp/postlain-authorize-headers --output /tmp/postlain-authorize-response --write-out '%{http_code}' "$BASE/authorize")
           if [ "$AUTH_STATUS" != "400" ]; then
             disable_endpoint
             echo "::error::Expected incomplete /authorize request to return 400, got $AUTH_STATUS; public hostname disabled."
             exit 1
           fi
-          grep -qi 'text/html' <(curl --silent --show-error --head "$BASE/authorize" | tr -d '\r') || {
+          grep -qi '^content-type: text/html' /tmp/postlain-authorize-headers || {
             disable_endpoint
             echo "::error::Authorization route did not return HTML; public hostname disabled."
             exit 1
