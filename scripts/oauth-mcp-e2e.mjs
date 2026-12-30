@@ -3,8 +3,6 @@ import { createHash, randomBytes } from "node:crypto";
 
 const BASE = "https://postlain-plugin.postlain-music.workers.dev";
 const RESOURCE = BASE + "/mcp";
-const OWNER_ACCESS_CODE = process.env.OWNER_ACCESS_CODE;
-assert.ok(OWNER_ACCESS_CODE, "OWNER_ACCESS_CODE repository secret is required for production E2E");
 
 const b64url = (value) => Buffer.from(value).toString("base64url");
 const verifier = b64url(randomBytes(32));
@@ -89,7 +87,6 @@ assert.ok(formState && formState !== state, "Owner form transaction state was no
 const form = new URLSearchParams({
   state: formState,
   csrf,
-  access_code: OWNER_ACCESS_CODE,
   decision: "allow"
 });
 const consent = await request(BASE + "/authorize", {
@@ -217,7 +214,7 @@ console.log(JSON.stringify({
   status: "passed",
   checks: [
     "dynamic_client_registration",
-    "owner_authorization_with_csrf_and_pkce",
+    "passwordless_owner_consent_with_csrf_and_pkce",
     "authorization_code_exchange",
     "access_and_refresh_token_issued",
     "mcp_initialize",
