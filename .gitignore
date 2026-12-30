@@ -7,3 +7,4 @@ dist/
 !.env.example
 coverage/
 .DS_Store
+\n.cloudflare/\n.dev.vars*\n
