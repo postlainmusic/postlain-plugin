@@ -5,7 +5,7 @@ export default defineConfig({
   worker: {
     name: "postlain-plugin",
     entrypoint,
-    compatibilityDate: "2026-12-31",
+    compatibilityDate: "2026-12-30",
     compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
     observability: {
       enabled: true,
