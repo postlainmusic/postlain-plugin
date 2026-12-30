@@ -17,7 +17,8 @@ export default defineConfig({
       GOOGLE_CLIENT_ID: bindings.text("269738854318-k494cvb9is13k0a6rnn0lg3r63usrcc6.apps.googleusercontent.com"),
       GOOGLE_CLIENT_SECRET: bindings.secret(),
       OAUTH_KV: bindings.kv(),
-      PLUGIN_DB: bindings.d1({ name: "postlain-plugin" })
+      PLUGIN_DB: bindings.d1({ name: "postlain-plugin" }),
+      POSTLAIN_ID_DB: bindings.d1({ id: "2adcb94f-3fa7-4ffd-a641-4f30b808a192", name: "postlain-identity-production" })
     }
   }
 });
