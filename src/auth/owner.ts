@@ -43,7 +43,9 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       const refreshedHeaders = new Headers(consent.headers);
       refreshedHeaders.delete("set-cookie");
       for (const cookie of consentCookieHeaders) {
-        refreshedHeaders.append("set-cookie", cookie.replace(/;\s*SameSite=Lax/i, "; SameSite=None"));
+        const updated = cookie.replace(/;\s*SameSite=Lax/i, "; SameSite=None");
+        const finalCookie = /;\s*Partitioned\b/i.test(updated) ? updated : `${updated}; Partitioned`;
+        refreshedHeaders.append("set-cookie", finalCookie);
       }
       consent.headers = refreshedHeaders;
     }
