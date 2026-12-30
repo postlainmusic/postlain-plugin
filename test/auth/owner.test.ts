@@ -61,7 +61,7 @@ test("unknown route returns 404", async () => {
   assert.equal(res.status,404);
 });
 test("authorization page uses Cloudflare browser-bound consent handle", async () => {
-  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), { PLUGIN_DB:{} as D1Database, OAUTH_PROVIDER:createOAuth() });
+  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), { OAUTH_PROVIDER:createOAuth() });
   assert.equal(res.status,200);
   const html=await res.text();
   assert.match(html,/Connect POSTLAIN/);
@@ -71,27 +71,27 @@ test("authorization page uses Cloudflare browser-bound consent handle", async ()
 });
 test("OAuth consent completes using browser cookie and one-time handle", async () => {
   const oauth=createOAuth();
-  const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
+  const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{OAUTH_PROVIDER:oauth});
   const html=await start.text(), form=new FormData();
   form.set("handle",hidden(html,"handle")); form.set("decision","approve"); form.append("scope","mcp:read");
-  const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:"__Host-oauth-consent-test=browser-bound"},body:form}),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
+  const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:"__Host-oauth-consent-test=browser-bound"},body:form}),{OAUTH_PROVIDER:oauth});
   assert.equal(result.status,302);
   assert.equal(result.headers.get("location"),"https://chatgpt.com/callback?code=ok&state=client-state");
 });
 test("consent handle cannot be replayed", async () => {
   const oauth=createOAuth();
-  const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
+  const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{OAUTH_PROVIDER:oauth});
   const html=await start.text(), handle=hidden(html,"handle");
   const makeRequest=()=>new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:"__Host-oauth-consent-test=browser-bound"},body:new URLSearchParams({handle,decision:"approve",scope:"mcp:read"})});
-  const first=await OwnerAuthorizationHandler.fetch(makeRequest(),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
-  const second=await OwnerAuthorizationHandler.fetch(makeRequest(),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
+  const first=await OwnerAuthorizationHandler.fetch(makeRequest(),{OAUTH_PROVIDER:oauth});
+  const second=await OwnerAuthorizationHandler.fetch(makeRequest(),{OAUTH_PROVIDER:oauth});
   assert.equal(first.status,302);
   assert.equal(second.status,400);
 });
 test("consent cannot be completed from a different browser", async () => {
   const oauth=createOAuth();
-  const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
+  const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{OAUTH_PROVIDER:oauth});
   const html=await start.text(), form=new URLSearchParams({handle:hidden(html,"handle"),decision:"approve",scope:"mcp:read"});
-  const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",body:form}),{PLUGIN_DB:{} as D1Database,OAUTH_PROVIDER:oauth});
+  const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",body:form}),{OAUTH_PROVIDER:oauth});
   assert.equal(result.status,400);
 });
