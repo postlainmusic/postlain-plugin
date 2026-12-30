@@ -129,13 +129,6 @@ function extractHidden(html: string, name: string): string {
   return match[1];
 }
 
-function extractCookie(response: Response, name: string): string {
-  const header = response.headers.get("set-cookie") ?? "";
-  const match = header.match(new RegExp(`${name}=([^;]+)`));
-  assert.ok(match, `Expected cookie ${name}`);
-  return match[1];
-}
-
 test("GET /health returns ok JSON", async () => {
   const res = await OwnerAuthorizationHandler.fetch(new Request(`${BASE_URL}/health`), {
     PLUGIN_DB: createInMemoryD1(),
@@ -172,7 +165,7 @@ test("GET /authorize with missing clientId returns 400 HTML", async () => {
   assert.match(res.headers.get("content-type") ?? "", /^text\/html/);
 });
 
-test("POST /authorize rejects CSRF mismatch and clears cookie", async () => {
+test("POST /authorize rejects an invalid CSRF token without requiring cookies", async () => {
   const db = createInMemoryD1();
   const form = new FormData();
   form.set("state", "some-state");
@@ -183,7 +176,6 @@ test("POST /authorize rejects CSRF mismatch and clears cookie", async () => {
   const res = await OwnerAuthorizationHandler.fetch(
     new Request(`${BASE_URL}/authorize`, {
       method: "POST",
-      headers: { cookie: "__Host-POSTLAIN_OWNER_CSRF=different-csrf" },
       body: form
     }),
     {
@@ -193,7 +185,7 @@ test("POST /authorize rejects CSRF mismatch and clears cookie", async () => {
     }
   );
   assert.equal(res.status, 400);
-  assert.match(res.headers.get("set-cookie") ?? "", /Max-Age=0/);
+  assert.equal(res.headers.get("set-cookie"), null);
 });
 
 test("POST /authorize rejects wrong access code and locks after 5 attempts", async () => {
@@ -207,7 +199,6 @@ test("POST /authorize rejects wrong access code and locks after 5 attempts", asy
     const html = await startRes.text();
     const state = extractHidden(html, "state");
     const csrf = extractHidden(html, "csrf");
-    const csrfCookie = extractCookie(startRes, "__Host-POSTLAIN_OWNER_CSRF");
 
     const form = new FormData();
     form.set("state", state);
@@ -218,10 +209,7 @@ test("POST /authorize rejects wrong access code and locks after 5 attempts", asy
     const postRes = await OwnerAuthorizationHandler.fetch(
       new Request(`${BASE_URL}/authorize`, {
         method: "POST",
-        headers: {
-          cookie: `__Host-POSTLAIN_OWNER_CSRF=${csrfCookie}`,
-          "cf-connecting-ip": "203.0.113.10"
-        },
+        headers: { "cf-connecting-ip": "203.0.113.10" },
         body: form
       }),
       env
@@ -241,10 +229,7 @@ test("POST /authorize rejects wrong access code and locks after 5 attempts", asy
   const lockedRes = await OwnerAuthorizationHandler.fetch(
     new Request(`${BASE_URL}/authorize`, {
       method: "POST",
-      headers: {
-        cookie: `__Host-POSTLAIN_OWNER_CSRF=${extractCookie(startRes, "__Host-POSTLAIN_OWNER_CSRF")}`,
-        "cf-connecting-ip": "203.0.113.10"
-      },
+      headers: { "cf-connecting-ip": "203.0.113.10" },
       body: form
     }),
     env
