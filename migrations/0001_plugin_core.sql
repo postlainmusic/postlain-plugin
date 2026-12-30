@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS owner_auth_requests (
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_upstream_oauth_expiry ON owner_auth_requests(expires_at);
+CREATE INDEX IF NOT EXISTS idx_owner_auth_expiry ON owner_auth_requests(expires_at);
 
 CREATE TABLE IF NOT EXISTS memories (
   id TEXT PRIMARY KEY NOT NULL,
