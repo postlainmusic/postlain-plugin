@@ -1,0 +1,23 @@
+{
+  "name": "@postlain/plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "POSTLAIN Plugin remote MCP server for ChatGPT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/**/*.test.ts",
+    "dev": "cf dev",
+    "deploy": "cf deploy"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.38.1",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20261230.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}
