@@ -23,7 +23,7 @@ Each tool must map to a recognizable user goal, have a narrow schema, state its 
 - Side effects: none.
 - Important: it does not create persistent tasks or execute work.
 
-## Planned tools
+### `postlain_evidence_review`\n- Purpose: check evidence coverage and traceability metadata against acceptance criteria.\n- Access: public, stateless, read-only.\n- Side effects: none.\n- Important: it does not authenticate sources or prove evidence claims true.\n\n## Planned tools
 
 Planned tools are not exposed until their backing systems and authorization are implemented.
 
