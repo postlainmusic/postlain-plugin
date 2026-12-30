@@ -206,7 +206,7 @@ export default new OAuthProvider<Env>({
   authorizeEndpoint: "/authorize",
   tokenEndpoint: "/oauth/token",
   clientRegistrationEndpoint: "/oauth/register",
-  scopesSupported: ["mcp:read", "mcp:write"],
+  scopesSupported: ["mcp:read"],
   requiredScopes: ["mcp:read"],
   clientIdMetadataDocumentEnabled: true,
   resourceMetadata: {
