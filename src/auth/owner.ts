@@ -11,7 +11,6 @@ type AuthEnv = {
 };
 
 type PendingAuthorization = { oauthRequest: AuthRequest };
-const CSRF_COOKIE = "__Host-POSTLAIN_OWNER_CSRF";
 const TTL_SECONDS = 600;
 const encoder = new TextEncoder();
 
@@ -48,18 +47,6 @@ async function attemptKey(ip: string, secret: string): Promise<string> {
   );
   const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(ip || "unknown"));
   return [...new Uint8Array(signature)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function cookieValue(request: Request, name: string): string | undefined {
-  for (const item of (request.headers.get("cookie") ?? "").split(";")) {
-    const index = item.indexOf("=");
-    if (index >= 0 && item.slice(0, index).trim() === name) return item.slice(index + 1).trim();
-  }
-  return undefined;
-}
-
-function cookie(name: string, value: string, maxAge: number): string {
-  return name + "=" + value + "; Path=/; Max-Age=" + maxAge + "; HttpOnly; Secure; SameSite=Lax";
 }
 
 function escapeHtml(value: string): string {
@@ -112,7 +99,7 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       "<button type='submit' name='decision' value='allow'>Authorize ChatGPT</button>" +
       "<button class='secondary' type='submit' name='decision' value='deny'>Cancel</button></form>" +
       "<small>Personal owner-only access. POSTLAIN does not request or use a Google account.</small>";
-    return page("Connect POSTLAIN Plugin", body, 200, { "set-cookie": cookie(CSRF_COOKIE, csrf, TTL_SECONDS) });
+    return page("Connect POSTLAIN Plugin", body);
   } catch (error) {
     const redirectTo = (error as { redirectTo?: string }).redirectTo;
     if (redirectTo) return Response.redirect(redirectTo, 302);
@@ -126,16 +113,15 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
   const csrf = String(form.get("csrf") ?? "");
   const decision = String(form.get("decision") ?? "");
   const accessCode = String(form.get("access_code") ?? "");
-  const clearCsrf = cookie(CSRF_COOKIE, "", 0);
-  if (!state || !csrf || !constantTimeEqual(csrf, cookieValue(request, CSRF_COOKIE) ?? "") || !["allow", "deny"].includes(decision)) {
-    return page("Invalid authorization", "<p>The request expired or could not be verified.</p>", 400, { "set-cookie": clearCsrf });
+  if (!state || !csrf || !["allow", "deny"].includes(decision)) {
+    return page("Invalid authorization", "<p>The request expired or could not be verified.</p>", 400);
   }
 
   const now = Math.floor(Date.now() / 1000);
   const pending = await env.PLUGIN_DB.prepare(
     "UPDATE owner_auth_requests SET csrf_hash='consumed' WHERE state_hash=? AND csrf_hash=? AND expires_at>? RETURNING request_json"
   ).bind(await hash(state), await hash(csrf), now).first<{ request_json: string }>();
-  if (!pending) return page("Authorization expired", "<p>Return to ChatGPT and start again.</p>", 400, { "set-cookie": clearCsrf });
+  if (!pending) return page("Authorization expired", "<p>Return to ChatGPT and start again.</p>", 400);
 
   const { oauthRequest } = JSON.parse(pending.request_json) as PendingAuthorization;
   if (decision === "deny") {
@@ -144,7 +130,7 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
   }
 
   if (!env.OWNER_ACCESS_CODE || env.OWNER_ACCESS_CODE.length < 24 || accessCode.length > 256) {
-    return page("Owner authentication unavailable", "<p>The owner access code is not configured securely.</p>", 503, { "set-cookie": clearCsrf });
+    return page("Owner authentication unavailable", "<p>The owner access code is not configured securely.</p>", 503);
   }
 
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
@@ -153,7 +139,7 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     "SELECT blocked_until FROM owner_auth_attempts WHERE subject_hash=?"
   ).bind(subjectHash).first<{ blocked_until: number }>();
   if (attempt && attempt.blocked_until > now) {
-    return page("Temporarily locked", "<p>Too many failed attempts. Wait 15 minutes, then start a new authorization request.</p>", 429, { "retry-after": String(attempt.blocked_until - now), "set-cookie": clearCsrf });
+    return page("Temporarily locked", "<p>Too many failed attempts. Wait 15 minutes, then start a new authorization request.</p>", 429, { "retry-after": String(attempt.blocked_until - now) });
   }
 
   const [expectedHash, suppliedHash] = await Promise.all([hash(env.OWNER_ACCESS_CODE), hash(accessCode)]);
@@ -165,14 +151,14 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
       "window_started_at=CASE WHEN window_started_at<=? THEN excluded.window_started_at ELSE window_started_at END, " +
       "blocked_until=CASE WHEN (CASE WHEN window_started_at<=? THEN 1 ELSE attempts+1 END)>=5 THEN ? ELSE blocked_until END"
     ).bind(subjectHash, now, now - 600, now - 600, now - 600, now + 900).run();
-    return page("Access code not accepted", "<p>The code was incorrect. Return to ChatGPT and start a fresh authorization request.</p>", 403, { "set-cookie": clearCsrf });
+    return page("Access code not accepted", "<p>The code was incorrect. Return to ChatGPT and start a fresh authorization request.</p>", 403);
   }
 
   await env.PLUGIN_DB.prepare("DELETE FROM owner_auth_attempts WHERE subject_hash=?").bind(subjectHash).run();
 
   try {
     const oauth = env.OAUTH_PROVIDER;
-    if (!oauth) return page("Authorization unavailable", "<p>The OAuth provider is not ready.</p>", 503, { "set-cookie": clearCsrf });
+    if (!oauth) return page("Authorization unavailable", "<p>The OAuth provider is not ready.</p>", 503);
     const completed = await oauth.completeAuthorization({
       metadata: { label: "POSTLAIN Owner" },
       props: { userId: "postlain-owner", role: "owner" },
@@ -181,10 +167,9 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
       userId: "postlain-owner"
     });
     const headers = new Headers({ location: completed.redirectTo, "cache-control": "no-store" });
-    headers.append("set-cookie", clearCsrf);
     return new Response(null, { status: 302, headers });
   } catch {
-    return page("Authorization failed", "<p>No connection was created. Return to ChatGPT and try again.</p>", 400, { "set-cookie": clearCsrf });
+    return page("Authorization failed", "<p>No connection was created. Return to ChatGPT and try again.</p>", 400);
   }
 }
 
