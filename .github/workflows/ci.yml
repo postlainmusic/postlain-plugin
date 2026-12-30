@@ -140,5 +140,5 @@ jobs:
       - name: Full OAuth and authenticated MCP protocol test
         if: steps.credentials.outputs.ready == 'true'
         env:
-          POSTLAIN_E2E_PASSWORD: ${{ vars.POSTLAIN_E2E_PASSWORD }}
+          OWNER_ACCESS_CODE: ${{ secrets.OWNER_ACCESS_CODE }}
         run: node scripts/oauth-mcp-e2e.mjs
