@@ -16,6 +16,7 @@ type AuthEnv = {
 type StoredAuthorization = {
   oauthRequest: AuthRequest;
   nonce: string;
+  codeVerifier: string;
 };
 
 type GoogleClaims = {
@@ -46,7 +47,7 @@ async function sha256Base64Url(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
   let binary = "";
   for (const byte of new Uint8Array(digest)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 async function sha256(value: string): Promise<string> {
@@ -176,7 +177,8 @@ async function authorize(request: Request, env: AuthEnv): Promise<Response> {
     const state = randomToken();
     const csrf = randomToken();
     const nonce = randomToken();
-    const record: StoredAuthorization = { oauthRequest, nonce };
+    const codeVerifier = randomToken(32);
+    const record: StoredAuthorization = { oauthRequest, nonce, codeVerifier };
     const now = Math.floor(Date.now() / 1000);
 
     await env.PLUGIN_DB.prepare("DELETE FROM upstream_oauth_requests WHERE expires_at < ?").bind(now).run();
@@ -238,13 +240,19 @@ async function approve(request: Request, env: AuthEnv): Promise<Response> {
     return Response.redirect(redirectTo, 302);
   }
 
-  const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");\n  const codeChallenge = await sha256Base64Url(stored.codeVerifier);
+  const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  const codeChallenge = await sha256Base64Url(stored.codeVerifier);
+  const codeChallenge = await sha256Base64Url(stored.codeVerifier);
   googleUrl.searchParams.set("client_id", env.GOOGLE_CLIENT_ID);
   googleUrl.searchParams.set("redirect_uri", new URL("/callback", request.url).href);
   googleUrl.searchParams.set("response_type", "code");
   googleUrl.searchParams.set("scope", "openid email profile");
   googleUrl.searchParams.set("state", state);
-  googleUrl.searchParams.set("nonce", stored.nonce);\n  googleUrl.searchParams.set("code_challenge", codeChallenge);\n  googleUrl.searchParams.set("code_challenge_method", "S256");
+  googleUrl.searchParams.set("nonce", stored.nonce);
+  googleUrl.searchParams.set("code_challenge", codeChallenge);
+  googleUrl.searchParams.set("code_challenge_method", "S256");
+  googleUrl.searchParams.set("code_challenge", codeChallenge);
+  googleUrl.searchParams.set("code_challenge_method", "S256");
   googleUrl.searchParams.set("prompt", "select_account");
 
   const headers = new Headers({ location: googleUrl.href, "cache-control": "no-store" });
@@ -286,7 +294,9 @@ async function callback(request: Request, env: AuthEnv): Promise<Response> {
         client_id: env.GOOGLE_CLIENT_ID,
         client_secret: env.GOOGLE_CLIENT_SECRET,
         redirect_uri: new URL("/callback", request.url).href,
-        grant_type: "authorization_code",\n        code_verifier: stored.codeVerifier
+        grant_type: "authorization_code",
+        code_verifier: stored.codeVerifier,
+        code_verifier: stored.codeVerifier
       })
     });
 
