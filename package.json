@@ -10,7 +10,8 @@
     "dev": "cf dev",
     "deploy": "cf deploy",
     "build": "cf build",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "db:migrate": "cf d1 migrations apply postlain-plugin --remote"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
