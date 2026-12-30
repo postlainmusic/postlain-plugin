@@ -35,7 +35,8 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     const consent = await oauth.beginConsent(oauthRequest);
     const requested = details.scope;
     const scopeList = requested.length
-      ? "<ul>" + requested.map((scope) => "<li>" + escapeHtml(scope) + "</li>").join("") + "</ul>"
+      ? "<ul>" + requested.map((scope) => "<li>" + escapeHtml(scope) + "</li>").join("") + "</ul>" +
+        requested.map((scope) => "<input type='hidden' name='scope' value='" + escapeHtml(scope) + "'>").join("")
       : "<p>Basic access to POSTLAIN Plugin.</p>";
     const publisher = details.clientDomain
       ? "Published by <strong>" + escapeHtml(details.clientDomain) + "</strong>."
