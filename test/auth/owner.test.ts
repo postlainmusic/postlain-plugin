@@ -29,7 +29,7 @@ function createInMemoryD1(): D1Database {
       if (sql.startsWith("UPDATE owner_auth_requests SET csrf_hash='consumed'")) {
         const [state, csrf] = params as [string,string];
         const row = rows.get(state);
-        if (!row || row.csrf_hash !== csrf) return null;
+        if (!row || row.csrf_hash !== csrf || row.expires_at <= Number(params[2])) return null;
         row.csrf_hash = "consumed";
         return { request_json: row.request_json } as T;
       }
