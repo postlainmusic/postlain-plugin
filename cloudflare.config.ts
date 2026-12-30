@@ -16,7 +16,7 @@ export default defineConfig({
       MCP_RESOURCE: bindings.text("https://postlain-plugin.postlain-music.workers.dev/mcp"),
       GOOGLE_CLIENT_ID: bindings.text("269738854318-k494cvb9is13k0a6rnn0lg3r63usrcc6.apps.googleusercontent.com"),
       GOOGLE_CLIENT_SECRET: bindings.secret(),
-      OAUTH_KV: bindings.kv({ name: "postlain-plugin-oauth" }),
+      OAUTH_KV: bindings.kv(),
       PLUGIN_DB: bindings.d1({ name: "postlain-plugin" })
     }
   }
