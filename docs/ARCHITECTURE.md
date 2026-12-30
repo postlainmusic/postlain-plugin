@@ -134,4 +134,4 @@ A release is not complete because it compiles or appears in ChatGPT. It must pas
 
 ## Current implementation boundary
 
-The current repository has a stateless MCP foundation, Harness review, workflow planning, and evidence coverage review. It does not yet have durable memory, OAuth, persistent workflows, research-provider access, agent orchestration, design evaluation, or production deployment.
+The current repository has a stateless MCP foundation, Harness review, workflow planning, evidence coverage review, and a design quality review gate. It does not yet have durable memory, OAuth, persistent workflows, research-provider access, agent orchestration, or production deployment.
