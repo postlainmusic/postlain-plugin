@@ -34,8 +34,10 @@ export function reviewHarness(input: HarnessReviewInput): HarnessReview {
   const requiredGates: string[] = [];
 
   if (!input.objective.trim()) blockers.push("A clear objective is required.");
-  if (input.scope.length === 0) blockers.push("At least one in-scope item is required.");
-  if (input.acceptanceCriteria.length === 0) {
+  if (input.scope.every((item) => !item.trim())) {
+    blockers.push("At least one non-empty in-scope item is required.");
+  }
+  if (input.acceptanceCriteria.every((item) => !item.trim())) {
     blockers.push("At least one testable acceptance criterion is required.");
   }
 
@@ -55,7 +57,7 @@ export function reviewHarness(input: HarnessReviewInput): HarnessReview {
   }
 
   if (input.riskLevel === "high" || input.riskLevel === "critical") {
-    requiredGates.push("independent_review", "verification_evidence");
+    requiredGates.push("human_approval", "independent_review", "verification_evidence");
   }
 
   if (
@@ -69,10 +71,13 @@ export function reviewHarness(input: HarnessReviewInput): HarnessReview {
     requiredGates.push("owner_review");
   }
 
+  const hasHumanGate =
+    requiredGates.includes("human_approval") || requiredGates.includes("owner_review");
+
   const decision: HarnessReview["decision"] =
     blockers.length > 0
       ? "needs_clarification"
-      : requiredGates.includes("human_approval") || requiredGates.includes("owner_review")
+      : hasHumanGate
         ? "human_approval_required"
         : "ready_for_draft";
 
@@ -83,5 +88,11 @@ export function reviewHarness(input: HarnessReviewInput): HarnessReview {
         ? "Prepare a bounded draft and obtain the required human approval before execution."
         : "Proceed to a draft. This decision does not authorize external execution.";
 
-  return { decision, blockers, warnings, requiredGates, nextStep };
+  return {
+    decision,
+    blockers,
+    warnings: [...new Set(warnings)],
+    requiredGates: [...new Set(requiredGates)],
+    nextStep
+  };
 }
