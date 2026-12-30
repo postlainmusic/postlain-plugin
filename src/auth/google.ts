@@ -242,15 +242,12 @@ async function approve(request: Request, env: AuthEnv): Promise<Response> {
 
   const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   const codeChallenge = await sha256Base64Url(stored.codeVerifier);
-  const codeChallenge = await sha256Base64Url(stored.codeVerifier);
   googleUrl.searchParams.set("client_id", env.GOOGLE_CLIENT_ID);
   googleUrl.searchParams.set("redirect_uri", new URL("/callback", request.url).href);
   googleUrl.searchParams.set("response_type", "code");
   googleUrl.searchParams.set("scope", "openid email profile");
   googleUrl.searchParams.set("state", state);
   googleUrl.searchParams.set("nonce", stored.nonce);
-  googleUrl.searchParams.set("code_challenge", codeChallenge);
-  googleUrl.searchParams.set("code_challenge_method", "S256");
   googleUrl.searchParams.set("code_challenge", codeChallenge);
   googleUrl.searchParams.set("code_challenge_method", "S256");
   googleUrl.searchParams.set("prompt", "select_account");
@@ -295,7 +292,6 @@ async function callback(request: Request, env: AuthEnv): Promise<Response> {
         client_secret: env.GOOGLE_CLIENT_SECRET,
         redirect_uri: new URL("/callback", request.url).href,
         grant_type: "authorization_code",
-        code_verifier: stored.codeVerifier,
         code_verifier: stored.codeVerifier
       })
     });
