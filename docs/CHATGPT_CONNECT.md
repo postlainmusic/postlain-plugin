@@ -23,7 +23,7 @@
 
 - "Use POSTLAIN Plugin to show its implemented capabilities and limitations."
 - "Review this task with POSTLAIN Harness: objective ..., scope ..., exclusions ..., acceptance criteria ..., risk level ..."
-- "Create a seven-stage workflow plan for ..."
+- "Create a seven-stage workflow plan for ..."\n- "Review this evidence against these acceptance criteria and flag missing or weak evidence."
 
 ## Verification
 
