@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/**/*.test.ts",
     "dev": "cf dev",
-    "deploy": "cf deploy"
+    "deploy": "cf deploy",
+    "build": "cf build",
+    "check": "npm run typecheck && npm test"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
@@ -19,6 +21,7 @@
     "@cloudflare/workers-types": "^4.20261230.0",
     "@types/node": "^22.19.3",
     "tsx": "^4.20.6",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "cf": "1.4.0"
   }
 }
