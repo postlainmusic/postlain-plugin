@@ -20,9 +20,9 @@ function createServer() {
       title: "POSTLAIN Plugin Capabilities",
       description:
         "List the capabilities that are genuinely implemented in this POSTLAIN Plugin version, plus explicit limitations and planned systems. Use this before relying on a Plugin feature.",
-      inputSchema: {}
+      inputSchema: z.object({})
     },
-    async () => {
+    async (_input) => {
       const result = {
         product: "POSTLAIN Plugin",
         version: "0.1.0",
@@ -46,7 +46,7 @@ function createServer() {
           "A plan or Harness review is not authorization to execute."
       };
       return {
-        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
         structuredContent: result
       };
     }
@@ -71,7 +71,7 @@ function createServer() {
     async (input) => {
       const review = reviewHarness(input);
       return {
-        content: [{ type: "text", text: JSON.stringify(review, null, 2) }],
+        content: [{ type: "text" as const, text: JSON.stringify(review, null, 2) }],
         structuredContent: review
       };
     }
@@ -104,7 +104,7 @@ function createServer() {
           "This is a generated plan only. It does not create a task record, grant permissions, request approval, or execute external actions."
       };
       return {
-        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
         structuredContent: result
       };
     }
