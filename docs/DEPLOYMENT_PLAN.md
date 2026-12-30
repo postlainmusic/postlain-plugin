@@ -1,6 +1,6 @@
 # POSTLAIN Plugin Production Deployment Plan
 
-Status: partially provisioned. Isolated resources and migrations exist; production application code is not yet deployed.
+Status: partially provisioned. CI verification is green and isolated resources exist. The Worker currently contains only a temporary 503 placeholder, not the application bundle. The workers.dev hostname is disabled until the real bundle and owner secret are deployed.
 
 ## Target
 
@@ -42,7 +42,7 @@ Completed:
 - Created isolated Worker, D1 and KV resources in the authorized Cloudflare account.
 - Applied migrations `0001_plugin_core.sql` and `0002_owner_auth_attempts.sql` to the new D1 database.
 - Bound the new D1 and KV to the Worker.
-- Enabled the Worker `workers.dev` subdomain.
+- Created the Worker with a temporary 503 placeholder to reserve the isolated deployment target. The `workers.dev` subdomain was briefly enabled for validation, then disabled again so the placeholder is not exposed as a misleading production endpoint.
 - Added an automatic production deploy job to GitHub Actions. It runs only after verification succeeds on pushes to `main`.
 - The deploy job intentionally skips until both repository secrets exist:
   - `CLOUDFLARE_API_TOKEN`: account-scoped Cloudflare API token with **Workers Editor** access. The Worker now exists, so product-level Admin is not required.
@@ -51,7 +51,7 @@ Completed:
 Remaining:
 1. Add the two repository secrets under GitHub → Settings → Secrets and variables → Actions.
 2. Push a reviewed commit to `main` to trigger the green-CI-gated deployment automatically.
-3. Verify OAuth discovery, PKCE, client registration, owner authorization, token audience, scopes, expiry, revocation and invalid-token rejection.
+3. Confirm the deployment job actually ran (not skipped), then verify OAuth discovery, PKCE, client registration, owner authorization, token audience, scopes, expiry, revocation and invalid-token rejection.
 4. Run MCP Inspector against the deployed `/mcp` endpoint.
 5. Test owner isolation, CSRF, replay, brute-force controls, prompt injection, approval binding, deletion and recovery.
 6. Add the MCP URL to ChatGPT web, install it and execute end-to-end acceptance tests.
