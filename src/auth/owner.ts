@@ -4,7 +4,7 @@ import {
   type OAuthHelpers
 } from "@cloudflare/workers-oauth-provider";
 
-type AuthEnv = { PLUGIN_DB: D1Database; OAUTH_PROVIDER?: OAuthHelpers };
+type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers };
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
