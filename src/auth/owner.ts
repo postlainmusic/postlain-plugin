@@ -89,12 +89,12 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     const scopeList = requested.length
       ? "<ul>" + requested.map((scope) => "<li>" + escapeHtml(scope) + "</li>").join("") + "</ul>"
       : "<p>Basic access to POSTLAIN Plugin.</p>";
-    const body = "<p>Enter the private owner access code to connect this ChatGPT client.</p>" + scopeList +
+    const body = "<p>Enter your POSTLAIN password to connect this ChatGPT client.</p>" + scopeList +
       "<form method='post' action='/authorize'>" +
       "<input type='hidden' name='state' value='" + state + "'>" +
       "<input type='hidden' name='csrf' value='" + csrf + "'>" +
-      "<input type='password' name='access_code' autocomplete='current-password' required maxlength='256' placeholder='Owner access code'>" +
-      "<button type='submit' name='decision' value='allow'>Authorize ChatGPT</button>" +
+      "<input type='password' name='access_code' autocomplete='current-password' required maxlength='256' placeholder='Password'>" +
+      "<button type='submit' name='decision' value='allow'>Connect POSTLAIN</button>" +
       "<button class='secondary' type='submit' name='decision' value='deny'>Cancel</button></form>" +
       "<small>Personal owner-only access. POSTLAIN does not request or use a Google account.</small>";
     return page("Connect POSTLAIN Plugin", body);
@@ -127,8 +127,8 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     return Response.redirect(authorizationErrorRedirect(oauthRequest, "access_denied", "The owner denied access."), 302);
   }
 
-  if (!env.OWNER_ACCESS_CODE || env.OWNER_ACCESS_CODE.length < 24 || accessCode.length > 256) {
-    return page("Owner authentication unavailable", "<p>The owner access code is not configured securely.</p>", 503);
+  if (!env.OWNER_ACCESS_CODE || accessCode.length === 0 || accessCode.length > 256) {
+    return page("Owner authentication unavailable", "<p>The password is not configured.</p>", 503);
   }
 
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
@@ -149,7 +149,7 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
       "window_started_at=CASE WHEN window_started_at<=? THEN excluded.window_started_at ELSE window_started_at END, " +
       "blocked_until=CASE WHEN (CASE WHEN window_started_at<=? THEN 1 ELSE attempts+1 END)>=5 THEN ? ELSE blocked_until END"
     ).bind(subjectHash, now, now - 600, now - 600, now - 600, now + 900).run();
-    return page("Access code not accepted", "<p>The code was incorrect. Return to ChatGPT and start a fresh authorization request.</p>", 403);
+    return page("Password not accepted", "<p>The password was incorrect. Return to ChatGPT and try again.</p>", 403);
   }
 
   await env.PLUGIN_DB.prepare("DELETE FROM owner_auth_attempts WHERE subject_hash=?").bind(subjectHash).run();
