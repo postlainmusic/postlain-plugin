@@ -102,9 +102,7 @@ function page(title: string, body: string, status = 200, headers?: HeadersInit):
 }
 
 function requestedScopes(request: AuthRequest): string[] {
-  const raw = (request as AuthRequest & { scope?: string | string[] }).scope;
-  if (Array.isArray(raw)) return raw;
-  return typeof raw === "string" ? raw.split(/\s+/).filter(Boolean) : [];
+  return Array.isArray(request.scope) ? request.scope : [];
 }
 
 function base64UrlDecode(value: string): Uint8Array {
