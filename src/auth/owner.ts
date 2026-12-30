@@ -124,7 +124,17 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
       handleLength: handle.length,
       ...diagnostic
     }));
-    return page("Authorization could not be completed", "<p>The authorization request could not be completed safely. Return to ChatGPT and start a new connection.</p>", 400);
+    const safeDetail =
+      "stage=" + escapeHtml(stage) +
+      " | error=" + escapeHtml(diagnostic.name + ": " + diagnostic.message) +
+      " | hasCookie=" + String(receivedCookieSuffixes.length > 0) +
+      " | match=" + String(receivedCookieSuffixes.includes(expectedCookieSuffix));
+    return page(
+      "Authorization could not be completed",
+      "<p>The authorization request could not be completed safely. Return to ChatGPT and start a new connection.</p>" +
+        "<small><code>" + safeDetail + "</code></small>",
+      400
+    );
   }
 }
 export const OwnerAuthorizationHandler = {
