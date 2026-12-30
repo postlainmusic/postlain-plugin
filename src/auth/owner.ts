@@ -7,7 +7,7 @@ import {
 type AuthEnv = {
   PLUGIN_DB: D1Database;
   OWNER_ACCESS_CODE: string;
-  OAUTH_PROVIDER: OAuthHelpers;
+  OAUTH_PROVIDER?: OAuthHelpers;
 };
 
 type PendingAuthorization = { oauthRequest: AuthRequest };
@@ -66,7 +66,9 @@ function scopes(request: AuthRequest): string[] {
 
 async function begin(request: Request, env: AuthEnv): Promise<Response> {
   try {
-    const oauthRequest = await env.OAUTH_PROVIDER.parseAuthRequest(request);
+    const oauth = env.OAUTH_PROVIDER;
+    if (!oauth) return page("Authorization unavailable", "<p>The OAuth provider is not ready.</p>", 503);
+    const oauthRequest = await oauth.parseAuthRequest(request);
     if (!oauthRequest.clientId) return page("Invalid request", "<p>The authorization request is incomplete.</p>", 400);
     const state = randomToken();
     const csrf = randomToken();
@@ -128,7 +130,9 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
   }
 
   try {
-    const completed = await env.OAUTH_PROVIDER.completeAuthorization({
+    const oauth = env.OAUTH_PROVIDER;
+    if (!oauth) return page("Authorization unavailable", "<p>The OAuth provider is not ready.</p>", 503, { "set-cookie": clearCsrf });
+    const completed = await oauth.completeAuthorization({
       metadata: { label: "POSTLAIN Owner" },
       props: { userId: "postlain-owner", role: "owner" },
       request: oauthRequest,
