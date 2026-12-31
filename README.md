@@ -34,9 +34,9 @@ The MCP server exposes:
 - `postlain_memory_recall`: retrieve fresh owner-scoped memories with optional filters;
 - `postlain_memory_forget`: permanently delete an owned memory while retaining a content-free audit event.
 
-Memory tools are source-integrated and registered only for the OAuth owner principal. They derive the owner ID from verified OAuth props; callers cannot provide or override it. The personal deployment uses one fixed owner principal (`postlain-owner`) and does not require a separate owner-verification ceremony.
+Memory tools are registered only for the OAuth owner principal. They derive the owner ID from verified OAuth props; callers cannot provide or override it. The personal deployment uses one fixed owner principal (`postlain-owner`) and does not require a separate owner-verification ceremony.
 
-**Runtime limitation:** the dedicated D1 database currently has zero tables and the migration has not been applied. The Worker deployment has not been updated with the D1 binding. Therefore memory tools are present in source but cannot operate in production until the migration is applied and the Worker is deployed. Do not treat source integration as live availability.
+**Runtime limitation:** the dedicated D1 database now has the expected schema tables, including `memories` and `audit_events`, and the current record counts are zero. However, the deployed Worker architecture currently shows only the OAuth KV binding and no D1 binding. The latest source bundle has not been deployed with the D1 binding. Therefore memory tools are present in source but are not operational in the deployed Worker yet.
 
 The Plugin still does not execute external actions, provide source-backed research results, orchestrate agents, or integrate with POSTLAIN Office.
 
@@ -55,4 +55,4 @@ The target is a Cloudflare Worker exposing Streamable HTTP MCP at `/mcp`. ChatGP
 
 ## Current status
 
-The repository contains the MCP foundation, deterministic review tools, owner-only OAuth, and source-integrated owner-scoped D1 memory tools. The dedicated D1 database currently has zero tables; migrations and production deployment remain gated. ChatGPT connectivity and live memory are not yet verified.
+The repository contains the MCP foundation, deterministic review tools, owner-only OAuth, and source-integrated owner-scoped D1 memory tools. The D1 schema is present and currently contains no memory or audit records. The deployed Worker does not yet have the D1 binding, so live memory remains unavailable until the reviewed source bundle is deployed and verified. ChatGPT connectivity and live memory are not yet verified.
