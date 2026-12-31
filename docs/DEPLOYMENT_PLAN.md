@@ -1,6 +1,6 @@
 # POSTLAIN Plugin Production Deployment Plan
 
-Status: passwordless OAuth consent is implemented in source and awaiting CI deployment and production verification.
+Status: OAuth consent hardening and source-level D1 memory repository are committed. Production deployment is not verified. The dedicated D1 database currently has zero tables; no migrations have been applied.
 
 ## Target
 
@@ -15,7 +15,7 @@ Status: passwordless OAuth consent is implemented in source and awaiting CI depl
 | Resource | Action | Purpose |
 | --- | --- | --- |
 | Worker `postlain-plugin` | Created with temporary 503 placeholder | Will be replaced by the CI-verified application bundle. |
-| D1 `postlain-plugin` | Created; migrations 0001 and 0002 applied | Private memory, workflow, approval, evidence, evaluation and audit records. |
+| D1 `postlain-plugin` | Created; currently zero tables; no migrations applied | Reserved isolated store. No private records are stored yet. |
 | KV `POSTLAIN_PLUGIN_OAUTH_KV` | Created | OAuth Provider token, client and authorization state. |
 | Existing POSTLAIN ID, Finance, MCP, Launcher and website resources | No change | Explicitly outside this deployment. |
 
@@ -24,7 +24,7 @@ Status: passwordless OAuth consent is implemented in source and awaiting CI depl
 - No Google OAuth and no POSTLAIN ID database dependency.
 - ChatGPT connects through the server's OAuth 2.1 authorization flow, including PKCE and token lifecycle handled by Cloudflare Workers OAuth Provider.
 - The authorization page uses a one-click consent action protected by one-time state and CSRF validation. No password or owner access code is required.
-- Anyone who can initiate a valid OAuth client authorization can request access. OAuth 2.1, PKCE and bearer tokens protect the resulting MCP session, but the consent page does not independently verify the human owner.
+- Anyone who can initiate a valid OAuth client authorization can request access. OAuth 2.1, PKCE and bearer tokens protect the resulting MCP session, but consent alone does not independently prove the human owner's identity.
 - All authorized sessions map to the single server-defined principal `postlain-owner`; clients cannot supply or override the owner ID.
 - Only `mcp:read` is enabled until actual write tools, approval binding, audit and recovery are implemented and tested.
 - This is a convenience-first personal deployment. Do not expose sensitive write tools until an additional owner-verification gate is introduced.
@@ -33,7 +33,7 @@ Status: passwordless OAuth consent is implemented in source and awaiting CI depl
 
 - Private records are partitioned by the server-derived principal.
 - Audit records must not contain secrets or raw private prompts.
-- Memory deletion and retention behavior must be tested before private memory is enabled.
+- The source-level D1 memory repository has not been connected to MCP tools. Memory deletion and retention behavior must be tested before private memory is enabled.
 - No connection to the Finance database or existing MCP Worker.
 
 ## Deployment and verification
