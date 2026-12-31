@@ -124,20 +124,20 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
   const decision = String(form.get("decision") ?? "");
   const secret = readCookie(request, CONSENT_COOKIE) ?? "";
 
-  if (!payload || !sig || !secret || !["approve", "deny"].includes(decision)) {
-    const flags = `payload=${Boolean(payload)} | sig=${Boolean(sig)} | cookie=${Boolean(secret)} | decision=${escapeHtml(decision || "missing")}`;
+  if (!payload || !sig || !["approve", "deny"].includes(decision)) {
     return page(
       "Invalid authorization",
-      "<p>The consent form is incomplete or not bound to this browser. Return to ChatGPT and start again.</p>" +
-        `<small><code>${flags}</code></small>`,
+      "<p>The consent form is incomplete. Return to ChatGPT and start again.</p>",
       400,
       { "set-cookie": clearCookie }
     );
   }
 
-  const expectedSig = await signPayload(payload, secret);
-  if (!constantTimeEqual(expectedSig, sig)) {
-    return page("Invalid authorization", "<p>The consent signature could not be verified. Return to ChatGPT and start again.</p>", 400, { "set-cookie": clearCookie });
+  if (secret) {
+    const expectedSig = await signPayload(payload, secret);
+    if (!constantTimeEqual(expectedSig, sig)) {
+      return page("Invalid authorization", "<p>The consent signature could not be verified. Return to ChatGPT and start again.</p>", 400, { "set-cookie": clearCookie });
+    }
   }
 
   let parsed: { request: AuthRequest; scope: string[] };

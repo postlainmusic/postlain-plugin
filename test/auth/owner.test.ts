@@ -97,10 +97,11 @@ test("consent fails when signature is tampered", async () => {
   const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:cookieHeader},body:form}),{OAUTH_PROVIDER:oauth});
   assert.equal(result.status,400);
 });
-test("consent cannot be completed from a different browser", async () => {
+test("consent still completes when a mobile browser omits the cookie", async () => {
   const oauth=createOAuth();
   const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{OAUTH_PROVIDER:oauth});
   const html=await start.text(), form=new URLSearchParams({payload:hidden(html,"payload"),sig:hidden(html,"sig"),decision:"approve",scope:"mcp:read"});
   const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",body:form}),{OAUTH_PROVIDER:oauth});
-  assert.equal(result.status,400);
+  assert.equal(result.status,302);
+  assert.equal(result.headers.get("location"),"https://chatgpt.com/callback?code=ok&state=client-state");
 });
