@@ -35,6 +35,26 @@ Each tool must map to a recognizable user goal, have a narrow schema, state its 
 - Side effects: none.
 - Important: it validates the submitted review record; it does not inspect the original design artifact or authenticate evidence.
 
+## Memory tools in source (not production-enabled)
+
+### `postlain_memory_remember`
+- Purpose: save an owner-scoped memory with provenance, confidence, sensitivity, optional expiry, and supersession.
+- Access: owner-only OAuth-protected MCP route.
+- Side effects: writes to the dedicated D1 database.
+- Gate: the D1 database currently has zero tables; migration application and Worker deployment are still pending.
+
+### `postlain_memory_recall`
+- Purpose: retrieve fresh memories with scope filtering, precedence, sensitivity filtering, and context budgets.
+- Access: owner-only OAuth-protected MCP route.
+- Side effects: read-only D1 query.
+- Gate: unavailable until the D1 schema is applied and the Worker is deployed.
+
+### `postlain_memory_forget`
+- Purpose: physically delete one owner's memory content and write a content-free audit event.
+- Access: owner-only OAuth-protected MCP route.
+- Side effects: D1 deletion and audit write in one batch.
+- Gate: unavailable until the D1 schema is applied and the Worker is deployed.
+
 ## Planned tools
 
 Planned tools are not exposed until their backing systems and authorization are implemented.
