@@ -44,10 +44,9 @@ function createServer() {
           "Structured workflow planning",
           "Evidence coverage and traceability review",
           "Design quality review gate against a fixed rubric",
-          "Owner-scoped persistent memory MCP tools backed by a D1 repository (source-integrated)"
+          "Owner-scoped persistent memory MCP tools backed by the production D1 repository"
         ],
         not_operational_yet: [
-          "Persistent memory storage until the Worker is deployed with its D1 binding",
           "External research provider integration",
           "External tool execution",
           "Agent-to-agent orchestration",
