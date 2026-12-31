@@ -47,10 +47,11 @@ function createServer() {
           "Evidence coverage and traceability review",
           "Design quality review gate against a fixed rubric",
           "Research brief review for supplied sources, freshness metadata, and citation integrity",
+          "Live scholarly/reference source discovery through Crossref and Wikipedia",
           "Owner-scoped persistent memory MCP tools backed by the production D1 repository"
         ],
         not_operational_yet: [
-          "External web research provider integration and live source retrieval",
+          "General web/news search and full-text source verification",
           "External tool execution",
           "Agent-to-agent orchestration",
           "POSTLAIN Office integration"
