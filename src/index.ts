@@ -8,7 +8,6 @@ import { buildWorkflow } from "./core/workflow";
 import { reviewEvidence } from "./core/evidence";
 import { DESIGN_DIMENSIONS, reviewQuality } from "./core/quality";
 import { OwnerAuthorizationHandler } from "./auth/owner";
-import { D1MemoryStore } from "./core/memory-store";
 
 type Env = {
   OAUTH_KV: KVNamespace;
