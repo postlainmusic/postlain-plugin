@@ -87,9 +87,9 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     const secret = base64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
     const signature = await signPayload(payload, secret);
 
+    const scopeInputs = requested.map((scope) => "<input type='hidden' name='scope' value='" + escapeHtml(scope) + "'>").join("");
     const scopeList = requested.length
-      ? "<ul>" + requested.map((scope) => "<li>" + escapeHtml(scope) + "</li>").join("") + "</ul>" +
-        requested.map((scope) => "<input type='hidden' name='scope' value='" + escapeHtml(scope) + "'>").join("")
+      ? "<ul>" + requested.map((scope) => "<li>" + escapeHtml(scope) + "</li>").join("") + "</ul>"
       : "<p>Basic access to POSTLAIN Plugin.</p>";
     const publisher = details.clientDomain
       ? "Published by <strong>" + escapeHtml(details.clientDomain) + "</strong>."
@@ -99,6 +99,7 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       (details.redirectIsLoopback ? "<p><strong>This sends access to an app on your device. Continue only if you started this connection.</strong></p>" : "") +
       "<p>Requested access:</p>" + scopeList +
       "<form method='post' action='/authorize'>" +
+      scopeInputs +
       "<input type='hidden' name='payload' value='" + escapeHtml(payload) + "'>" +
       "<input type='hidden' name='sig' value='" + escapeHtml(signature) + "'>" +
       "<button type='submit' name='decision' value='approve'>Connect POSTLAIN</button>" +
