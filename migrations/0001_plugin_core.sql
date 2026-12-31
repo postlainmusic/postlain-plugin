@@ -13,7 +13,7 @@ CREATE INDEX IF NOT EXISTS idx_owner_auth_expiry ON owner_auth_requests(expires_
 CREATE TABLE IF NOT EXISTS memories (
   id TEXT PRIMARY KEY NOT NULL,
   owner_id TEXT NOT NULL,
-  scope_type TEXT NOT NULL CHECK(scope_type IN ('user','project','task','agent')),
+  scope_type TEXT NOT NULL CHECK(scope_type IN ('owner','project','task','agent','session')),
   scope_id TEXT NOT NULL,
   memory_key TEXT NOT NULL,
   content TEXT NOT NULL,
