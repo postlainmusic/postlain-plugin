@@ -8,8 +8,8 @@ class FakeStatement {
   constructor(readonly sql: string, private readonly db: FakeD1) {}
   bind(...values: unknown[]) { this.values = values; return this; }
   async run() { this.db.runs.push({ sql: this.sql, values: this.values }); return { meta: { changes: 1 } }; }
-  async all<T>() { return { results: this.db.rows as T[] }; }
-  async first<T>() { return this.db.firstRow as T | null; }
+  async all<T>() { this.db.runs.push({ sql: this.sql, values: this.values }); return { results: this.db.rows as T[] }; }
+  async first<T>() { this.db.runs.push({ sql: this.sql, values: this.values }); return this.db.firstRow as T | null; }
 }
 class FakeD1 {
   runs: StatementRecord[] = [];
@@ -37,6 +37,7 @@ const entry = {
 
 test("D1MemoryStore.put writes owner-scoped memory and supersedes in one batch", async () => {
   const db = new FakeD1();
+  db.firstRow = { id: "mem-old", scope_type: "project", scope_id: "postlain-plugin", memory_key: "branch-policy" };
   const store = new D1MemoryStore(db as unknown as D1Database);
   const saved = await store.put({ ownerId: "owner-a", entry: { ...entry, supersedesId: "mem-old" } });
   assert.equal(saved.id, "mem-1");
