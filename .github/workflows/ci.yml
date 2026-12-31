@@ -90,6 +90,12 @@ jobs:
       - name: Install dependencies
         if: steps.credentials.outputs.ready == 'true'
         run: npm install
+      - name: Apply D1 migrations
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "5da953b3d1c0e1c733cf2285f8e7ab39"
+        run: npm run db:migrate
       - name: Deploy reviewed Worker bundle
         if: steps.credentials.outputs.ready == 'true'
         env:
