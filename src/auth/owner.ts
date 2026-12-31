@@ -73,7 +73,7 @@ async function signPayload(payload: string, secret: string): Promise<string> {
 }
 
 function consentCookie(value: string, maxAge: number): string {
-  return `${CONSENT_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=None; Partitioned`;
+  return `${CONSENT_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 }
 
 async function begin(request: Request, env: AuthEnv): Promise<Response> {
@@ -125,7 +125,14 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
   const secret = readCookie(request, CONSENT_COOKIE) ?? "";
 
   if (!payload || !sig || !secret || !["approve", "deny"].includes(decision)) {
-    return page("Invalid authorization", "<p>The consent form is incomplete or not bound to this browser. Return to ChatGPT and start again.</p>", 400, { "set-cookie": clearCookie });
+    const flags = `payload=${Boolean(payload)} | sig=${Boolean(sig)} | cookie=${Boolean(secret)} | decision=${escapeHtml(decision || "missing")}`;
+    return page(
+      "Invalid authorization",
+      "<p>The consent form is incomplete or not bound to this browser. Return to ChatGPT and start again.</p>" +
+        `<small><code>${flags}</code></small>`,
+      400,
+      { "set-cookie": clearCookie }
+    );
   }
 
   const expectedSig = await signPayload(payload, secret);
