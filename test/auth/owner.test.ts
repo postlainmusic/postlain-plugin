@@ -97,11 +97,22 @@ test("consent fails when signature is tampered", async () => {
   const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:cookieHeader},body:form}),{OAUTH_PROVIDER:oauth});
   assert.equal(result.status,400);
 });
-test("consent still completes when a mobile browser omits the cookie", async () => {
+test("consent fails closed when the browser-bound cookie is missing", async () => {
   const oauth=createOAuth();
   const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{OAUTH_PROVIDER:oauth});
   const html=await start.text(), form=new URLSearchParams({payload:hidden(html,"payload"),sig:hidden(html,"sig"),decision:"approve",scope:"mcp:read"});
   const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",body:form}),{OAUTH_PROVIDER:oauth});
-  assert.equal(result.status,302);
-  assert.equal(result.headers.get("location"),"https://chatgpt.com/callback?code=ok&state=client-state");
+  assert.equal(result.status,400);
+  assert.match(await result.text(),/could not be verified in this browser/);
+});
+
+test("consent rejects approval when no requested scope is approved", async () => {
+  const oauth=createOAuth();
+  const start=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"),{OAUTH_PROVIDER:oauth});
+  const html=await start.text();
+  const cookieHeader=extractCookie(start.headers.get("set-cookie"),"__Host-POSTLAIN_CONSENT");
+  const form=new URLSearchParams({payload:hidden(html,"payload"),sig:hidden(html,"sig"),decision:"approve"});
+  const result=await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize",{method:"POST",headers:{cookie:cookieHeader},body:form}),{OAUTH_PROVIDER:oauth});
+  assert.equal(result.status,400);
+  assert.match(await result.text(),/No requested access was approved/);
 });
