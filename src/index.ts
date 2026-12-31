@@ -1,12 +1,14 @@
 import { env } from "cloudflare:workers";
 import OAuthProvider, { type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { McpServer } from "@modelcontextprotocol/server";
-import { createMcpHandler } from "agents/mcp/server";
+import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 import { z } from "zod";
 import { reviewHarness } from "./core/harness";
 import { buildWorkflow } from "./core/workflow";
 import { reviewEvidence } from "./core/evidence";
 import { DESIGN_DIMENSIONS, reviewQuality } from "./core/quality";
+import { D1MemoryStore } from "./core/memory-store";
+import { resolveMemoryOwnerId } from "./auth/memory-identity";
 import { OwnerAuthorizationHandler } from "./auth/owner";
 
 type Env = {
@@ -42,20 +44,19 @@ function createServer() {
           "Structured workflow planning",
           "Evidence coverage and traceability review",
           "Design quality review gate against a fixed rubric",
-          "Capability and limitation disclosure"
+          "Owner-scoped persistent memory MCP tools backed by a D1 repository (source-integrated)"
         ],
-        not_implemented: [
-          "Persistent memory and cross-session retrieval",
+        not_operational_yet: [
+          "Persistent memory storage until the D1 migration is applied and the Worker is deployed with its binding",
           "External research provider integration",
           "External tool execution",
-          "Google account linking (intentionally not used in personal owner-only mode)",
           "Agent-to-agent orchestration",
-          "Production operational automation beyond deployment"
+          "POSTLAIN Office integration"
         ],
         security_posture:
-          "The current tools are stateless and read-only. They do not access private user data or execute external actions.",
+          "Memory operations derive the owner identity from the verified OAuth authorization props. The owner id is never accepted from tool input. Memory rows are owner-scoped; restricted memories are excluded from recall unless explicitly requested.",
         principle:
-          "A plan or Harness review is not authorization to execute."
+          "A plan or Harness review is not authorization to execute. Source integration does not imply production availability."
       };
       return {
         content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
@@ -184,6 +185,132 @@ function createServer() {
     }
   );
 
+  const authProps = getMcpAuthContext()?.props as { userId?: unknown; role?: unknown } | undefined;
+  const ownerId = resolveMemoryOwnerId(authProps);
+  if (ownerId) {
+    const memoryStore = new D1MemoryStore((env as unknown as Env).MEMORY_DB);
+
+    server.registerTool(
+      "postlain_memory_remember",
+      {
+        title: "Remember a Fact",
+        description:
+          "Save a durable, sourced memory for the authenticated personal POSTLAIN owner. Use owner scope for lasting preferences/instructions, project/task/agent/session for narrower context. To replace an existing value, pass its id as supersedesId. The owner identity is derived from OAuth and cannot be supplied by the caller.",
+        inputSchema: {
+          key: z.string().trim().min(1).max(160),
+          value: z.string().trim().min(1).max(8000),
+          scope: z.enum(["owner", "project", "task", "agent", "session"]).default("owner"),
+          scopeId: z.string().trim().min(1).max(200).optional(),
+          sourceType: z.enum(["user_instruction", "conversation", "file", "tool", "external_source"]).default("user_instruction"),
+          sourceReference: z.string().trim().max(2000).optional(),
+          confidence: z.number().min(0).max(1).default(1),
+          sensitivity: z.enum(["ordinary", "private", "restricted"]).default("ordinary"),
+          expiresInDays: z.number().int().min(1).max(3650).optional(),
+          supersedesId: z.string().trim().min(1).max(128).optional()
+        }
+      },
+      async (input) => {
+        const now = Date.now();
+        const scopeId = input.scope === "owner" ? ownerId : input.scopeId;
+        if (!scopeId) {
+          throw new Error("scopeId is required for project, task, agent, and session memories.");
+        }
+        const entry = await memoryStore.put({
+          ownerId,
+          entry: {
+            id: crypto.randomUUID(),
+            scope: input.scope,
+            scopeId,
+            key: input.key,
+            value: input.value,
+            provenance: {
+              sourceType: input.sourceType,
+              actorId: ownerId,
+              ...(input.sourceReference ? { sourceReference: input.sourceReference } : {})
+            },
+            createdAt: now,
+            ...(input.expiresInDays ? { expiresAt: now + input.expiresInDays * 86_400_000 } : {}),
+            confidence: input.confidence,
+            sensitivity: input.sensitivity,
+            ...(input.supersedesId ? { supersedesId: input.supersedesId } : {})
+          }
+        });
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify({ saved: true, memory: entry }, null, 2) }],
+          structuredContent: { saved: true, memory: entry }
+        };
+      }
+    );
+
+    server.registerTool(
+      "postlain_memory_recall",
+      {
+        title: "Recall Personal Memory",
+        description:
+          "Retrieve fresh memories belonging to the authenticated personal owner. Optionally filter by text, scope, and scope id. Restricted memories are excluded by default. The owner identity is never supplied by the caller.",
+        inputSchema: {
+          query: z.string().trim().max(500).optional(),
+          scope: z.enum(["owner", "project", "task", "agent", "session"]).optional(),
+          scopeId: z.string().trim().min(1).max(200).optional(),
+          includeRestricted: z.boolean().default(false),
+          maxItems: z.number().int().min(1).max(100).default(30),
+          maxChars: z.number().int().min(100).max(30000).default(12000)
+        }
+      },
+      async (input) => {
+        const context = await memoryStore.list(ownerId, {
+          now: Date.now(),
+          maxItems: 500,
+          maxChars: 500000,
+          includeRestricted: input.includeRestricted,
+          ...(input.scope ? { allowedScopes: [input.scope] } : {}),
+          ...(input.scope && input.scopeId ? { scopeIds: { [input.scope]: input.scopeId } } : {})
+        });
+        const query = input.query?.toLocaleLowerCase();
+        const entries = context.entries
+          .filter((entry) => !query || entry.key.toLocaleLowerCase().includes(query) || entry.value.toLocaleLowerCase().includes(query))
+          .slice(0, input.maxItems)
+          .map((entry) => ({
+            ...entry,
+            value: entry.value.length > input.maxChars
+              ? entry.value.slice(0, input.maxChars) + "…"
+              : entry.value
+          }));
+        const result = {
+          entries,
+          conflicts: context.conflicts,
+          omittedExpiredOrDeleted: context.omittedExpiredOrDeleted,
+          omittedByScope: context.omittedByScope,
+          omittedByBudget: context.omittedByBudget
+        };
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+          structuredContent: result
+        };
+      }
+    );
+
+    server.registerTool(
+      "postlain_memory_forget",
+      {
+        title: "Forget a Memory",
+        description:
+          "Permanently delete a memory owned by the authenticated personal owner. The memory content is physically removed; only a content-free audit event remains. The owner identity is never supplied by the caller.",
+        inputSchema: {
+          id: z.string().trim().min(1).max(128)
+        }
+      },
+      async ({ id }) => {
+        const deleted = await memoryStore.forget(ownerId, id);
+        const result = { deleted, id };
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+          structuredContent: result
+        };
+      }
+    );
+  }
+
   return server;
 }
 
@@ -194,7 +321,6 @@ const mcpHandler = createMcpHandler(createServer, {
 });
 
 export default new OAuthProvider<Env>({
-  // OAuth Provider 1.x accepts protected routes as a route list.
   apiRoute: ["/mcp"],
   apiHandler: {
     fetch(request: Request, workerEnv: Env, ctx: ExecutionContext): Promise<Response> {
