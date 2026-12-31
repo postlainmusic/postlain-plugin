@@ -63,7 +63,7 @@ export class D1MemoryStore {
     const entry = input.entry;
     const now = Date.now();
 
-    await this.db.prepare(
+    const insert = this.db.prepare(
       `INSERT INTO memories (
         id, owner_id, scope_type, scope_id, memory_key, content, source_type,
         source_reference, actor_id, confidence, sensitivity, status,
@@ -74,13 +74,14 @@ export class D1MemoryStore {
       entry.value, entry.provenance.sourceType, entry.provenance.sourceReference ?? null,
       entry.provenance.actorId ?? null, entry.confidence, entry.sensitivity ?? "ordinary",
       entry.createdAt, now, entry.expiresAt ?? null, entry.supersedesId ?? null
-    ).run();
-
+    );
+    const statements = [insert];
     if (entry.supersedesId) {
-      await this.db.prepare(
+      statements.push(this.db.prepare(
         "UPDATE memories SET status = 'superseded', updated_at = ? WHERE owner_id = ? AND id = ? AND status = 'active'"
-      ).bind(now, input.ownerId, entry.supersedesId).run();
+      ).bind(now, input.ownerId, entry.supersedesId));
     }
+    await this.db.batch(statements);
     return entry;
   }
 
@@ -103,9 +104,21 @@ export class D1MemoryStore {
   async forget(ownerId: string, id: string): Promise<boolean> {
     if (!ownerId.trim() || !id.trim()) throw new Error("Memory owner and entry id are required.");
     const now = Date.now();
-    const result = await this.db.prepare(
-      "UPDATE memories SET status = 'deleted', deleted_at = ?, updated_at = ? WHERE owner_id = ? AND id = ? AND status IN ('active','superseded')"
-    ).bind(now, now, ownerId, id).run();
-    return (result.meta?.changes ?? 0) > 0;
+    const exists = await this.db.prepare(
+      "SELECT id FROM memories WHERE owner_id = ? AND id = ? LIMIT 1"
+    ).bind(ownerId, id).first<{ id: string }>();
+    if (!exists) return false;
+    await this.db.batch([
+      this.db.prepare(
+        "UPDATE memories SET supersedes_id = NULL WHERE owner_id = ? AND supersedes_id = ?"
+      ).bind(ownerId, id),
+      this.db.prepare(
+        "DELETE FROM memories WHERE owner_id = ? AND id = ?"
+      ).bind(ownerId, id),
+      this.db.prepare(
+        "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) VALUES (?, ?, 'memory.forget', 'memory', ?, NULL, 'success', ?)"
+      ).bind(crypto.randomUUID(), ownerId, id, now)
+    ]);
+    return true;
   }
 }
