@@ -22,23 +22,27 @@ It is not a prompt pack, a chatbot, or a claim that software can remove the unde
 
 Supporting capabilities will include agent orchestration, research intelligence, security and identity, evaluation, integrations, observability, cost intelligence, and cognitive amplification.
 
-## First delivery target
+## Current MCP capabilities
 
-Build and connect a working remote MCP server to ChatGPT before expanding the product.
+The MCP server exposes:
+- `postlain_capabilities`: discover implemented capabilities and limitations;
+- `postlain_harness_review`: evaluate task readiness and required gates;
+- `postlain_workflow_plan`: produce a structured workflow plan;
+- `postlain_evidence_review`: check evidence coverage and traceability metadata;
+- `postlain_design_quality_review`: apply the ten-dimension design-quality gate;
+- `postlain_memory_remember`: save a durable, sourced, scoped memory;
+- `postlain_memory_recall`: retrieve fresh owner-scoped memories with optional filters;
+- `postlain_memory_forget`: permanently delete an owned memory while retaining a content-free audit event.
 
-The initial foundation exposes deterministic, read-only tools for:
-- discovering real Plugin capabilities and limitations;
-- reviewing a task against Harness requirements;
-- producing a structured workflow plan;
-- checking evidence coverage against acceptance criteria without pretending to prove the evidence true;
-- applying a fixed design-quality gate across ten dimensions, with explicit evidence limitations;
-- evaluating whether a submitted result has enough evidence for review.
+Memory tools are source-integrated and registered only for the OAuth owner principal. They derive the owner ID from verified OAuth props; callers cannot provide or override it. The personal deployment uses one fixed owner principal (`postlain-owner`) and does not require a separate owner-verification ceremony.
 
-The source now includes an owner-scoped D1 repository and a corrected schema migration, but no memory MCP tools are exposed yet. The remote database currently has zero tables, migrations have not been applied, and the Worker has not been deployed with the binding. Memory remains unavailable until owner verification, authorization, migration, runtime integration, and end-to-end tests pass. The Plugin still does not execute external actions or provide source-backed research results.
+**Runtime limitation:** the dedicated D1 database currently has zero tables and the migration has not been applied. The Worker deployment has not been updated with the D1 binding. Therefore memory tools are present in source but cannot operate in production until the migration is applied and the Worker is deployed. Do not treat source integration as live availability.
+
+The Plugin still does not execute external actions, provide source-backed research results, orchestrate agents, or integrate with POSTLAIN Office.
 
 ## Runtime
 
-The target is a Cloudflare Worker exposing Streamable HTTP MCP at `/mcp`. ChatGPT connects to a public HTTPS endpoint. The personal deployment uses ChatGPT-facing OAuth 2.1 plus a high-entropy owner access code. Google OAuth and the POSTLAIN ID database are not required. Private data and privileged write actions remain disabled until their authorization and recovery gates pass.
+The target is a Cloudflare Worker exposing Streamable HTTP MCP at `/mcp`. ChatGPT connects to a public HTTPS endpoint using OAuth 2.1. The personal deployment uses a server-defined owner principal; Google OAuth and the POSTLAIN ID database are not required.
 
 ## Development rules
 
@@ -51,4 +55,4 @@ The target is a Cloudflare Worker exposing Streamable HTTP MCP at `/mcp`. ChatGP
 
 ## Current status
 
-The repository contains the MCP foundation, deterministic review tools, owner-only OAuth, and a source-level D1 memory repository. The dedicated D1 database exists but currently has zero tables; migrations, memory tool exposure, and production deployment remain gated. ChatGPT connectivity and live memory are not yet verified.
+The repository contains the MCP foundation, deterministic review tools, owner-only OAuth, and source-integrated owner-scoped D1 memory tools. The dedicated D1 database currently has zero tables; migrations and production deployment remain gated. ChatGPT connectivity and live memory are not yet verified.
