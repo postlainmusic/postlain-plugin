@@ -25,6 +25,29 @@ jobs:
           node-version: "22"
       - name: Install dependencies
         run: npm install
+      - name: Dependency vulnerability inventory
+        run: |
+          npm audit --json > /tmp/postlain-npm-audit.json || true
+          node --input-type=commonjs <<'NODE'
+          const report = require("/tmp/postlain-npm-audit.json");
+          const vulnerabilities = Object.values(report.vulnerabilities || {}).map((item) => ({
+            name: item.name,
+            severity: item.severity,
+            direct: item.isDirect,
+            range: item.range,
+            fixAvailable: item.fixAvailable,
+            via: (item.via || []).map((entry) => typeof entry === "string" ? entry : ({
+              name: entry.name,
+              title: entry.title,
+              range: entry.range,
+              url: entry.url
+            }))
+          }));
+          console.log(JSON.stringify({
+            summary: report.metadata?.vulnerabilities,
+            vulnerabilities
+          }, null, 2));
+          NODE
       - name: Cloudflare build and binding type generation
         run: npm run build
       - name: Upload Worker bundle
