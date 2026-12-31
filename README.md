@@ -34,7 +34,7 @@ The initial foundation exposes deterministic, read-only tools for:
 - applying a fixed design-quality gate across ten dimensions, with explicit evidence limitations;
 - evaluating whether a submitted result has enough evidence for review.
 
-These tools must not pretend to persist memory, execute external actions, or provide research results when those systems have not been implemented.
+The source now includes owner-scoped memory remember/recall/forget handlers backed by the dedicated D1 binding. They are not operational in production yet: the remote database currently has no tables, migrations have not been applied, and the Worker has not been deployed with the binding. Do not treat memory as available until those gates are completed and end-to-end tests pass. The Plugin still does not execute external actions or provide source-backed research results.
 
 ## Runtime
 
@@ -51,4 +51,4 @@ The target is a Cloudflare Worker exposing Streamable HTTP MCP at `/mcp`. ChatGP
 
 ## Current status
 
-The repository contains the initial MCP foundation, deterministic review tools, and an owner-only authorization flow. It is not yet deployed or connected to ChatGPT.
+The repository contains the MCP foundation, deterministic review tools, owner-only OAuth, and source-level D1 memory APIs. The dedicated D1 database exists but currently has zero tables; migrations and production deployment remain gated. ChatGPT connectivity and live memory are not yet verified.
