@@ -133,11 +133,15 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     );
   }
 
-  if (secret) {
-    const expectedSig = await signPayload(payload, secret);
-    if (!constantTimeEqual(expectedSig, sig)) {
-      return page("Invalid authorization", "<p>The consent signature could not be verified. Return to ChatGPT and start again.</p>", 400, { "set-cookie": clearCookie });
-    }
+  // The browser-bound secret is mandatory. Skipping HMAC verification when the
+  // cookie is absent turns the signed consent payload into an unsigned bearer
+  // approval and allows replay or cross-browser submission.
+  if (!secret) {
+    return page("Invalid authorization", "<p>This consent session could not be verified in this browser. Return to ChatGPT and start again.</p>", 400, { "set-cookie": clearCookie });
+  }
+  const expectedSig = await signPayload(payload, secret);
+  if (!constantTimeEqual(expectedSig, sig)) {
+    return page("Invalid authorization", "<p>The consent signature could not be verified. Return to ChatGPT and start again.</p>", 400, { "set-cookie": clearCookie });
   }
 
   let parsed: { request: AuthRequest; scope: string[] };
@@ -155,11 +159,16 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     const approvedScopes = form.getAll("scope").map(String);
     const allowedScopes = new Set(Array.isArray(parsed.scope) ? parsed.scope : []);
     const finalScopes = approvedScopes.filter((s) => allowedScopes.has(s));
+    // Never fall back to the full requested scope when the submitted approval
+    // is empty or contains only unrequested scopes.
+    if (finalScopes.length === 0) {
+      return page("Invalid authorization", "<p>No requested access was approved. Return to ChatGPT and start again.</p>", 400, { "set-cookie": clearCookie });
+    }
     const completed = await oauth.completeAuthorization({
       metadata: { label: "POSTLAIN Owner" },
       props: { userId: "postlain-owner", role: "owner" },
       request: parsed.request,
-      scope: finalScopes.length > 0 ? finalScopes : scopes(parsed.request),
+      scope: finalScopes,
       userId: "postlain-owner"
     });
     const headers = new Headers({ Location: completed.redirectTo, "Cache-Control": "no-store" });
