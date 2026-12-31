@@ -57,7 +57,7 @@ Memory tools are registered only when the request carries server-issued owner OA
 - Access: authenticated owner only.
 - Side effects: physically deletes memory content and writes a content-free audit event in a D1 batch.
 
-## Production verification
+### `postlain_research_search`\n- Purpose: discover source records from live Crossref and Wikipedia endpoints.\n- Access: authenticated OAuth client, read-only.\n- Side effects: external read-only HTTP requests; no user data is persisted.\n- Provenance: provider, canonical HTTPS URL, source ID, retrieval timestamp, publication date when available, and SHA-256 hash of returned title/snippet.\n- Limits: maximum 300-character query, 10 results per provider, 8-second provider timeout, bounded response size. Provider failures are surfaced; partial results are allowed when one provider succeeds.\n- Important: this is not general web/news search or full-text verification. Wikipedia is a tertiary reference; Crossref metadata/abstracts are not necessarily full text.\n\n## Production verification
 
 - D1 `postlain-plugin` is bound to the deployed Worker as `MEMORY_DB`.
 - All four migration files are applied, including the migration from legacy `user` scope to the current `owner` scope vocabulary.
@@ -70,7 +70,7 @@ Planned tools are not exposed until their backing systems and authorization are 
 
 | Tool family | Intended capability | Prerequisite |
 |---|---|---|
-| Research | Search and retrieve source-backed evidence | Research provider integration, source validation |
+| General research | Broader web/news search and full-text verification | Additional provider adapter, source validation and independent evidence |
 | Workflow | Create, assign, update, and inspect durable tasks | Persistence, audit, permissions |
 | Approval | Request, decide, revoke, and inspect approvals | Human approval model, audit |
 | Execution | Run approved external actions | Least privilege, idempotency, human gates |
