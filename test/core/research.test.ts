@@ -89,3 +89,26 @@ test("reviewResearchBrief groups claims by kind and reports grounded status", ()
   assert.equal(review.claimsByKind.proposal.length, 1);
   assert.equal(review.claimsByKind.assumption.length, 1);
 });
+
+test("reviewResearchBrief marks source-free observed facts as needing sources", () => {
+  const review = reviewResearchBrief({
+    topic: "Unverified claim",
+    now: NOW,
+    sources: [],
+    claims: [{ id: "c1", statement: "Unsupported fact", kind: "observed_fact", citationIds: [] }]
+  });
+  assert.equal(review.groundingStatus, "needs_sources");
+  assert.deepEqual(review.citationValidation.uncitedFactIds, ["c1"]);
+});
+
+test("reviewResearchBrief marks stale source material separately from missing citations", () => {
+  const review = reviewResearchBrief({
+    topic: "Old information",
+    now: NOW,
+    sources: [makeSource({ publishedAt: NOW - 300 * DAY_MS })],
+    claims: [{ id: "c1", statement: "Previously cited fact", kind: "observed_fact", citationIds: ["s1"] }]
+  });
+  assert.equal(review.groundingStatus, "stale_sources");
+  assert.deepEqual(review.staleSourceIds, ["s1"]);
+  assert.equal(review.citationValidation.valid, true);
+});
