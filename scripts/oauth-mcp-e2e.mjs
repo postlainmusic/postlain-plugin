@@ -172,6 +172,7 @@ const expected = [
   "postlain_evidence_review",
   "postlain_harness_review",
   "postlain_research_review",
+  "postlain_research_search",
   "postlain_workflow_plan",
   "postlain_memory_remember",
   "postlain_memory_recall",
@@ -248,6 +249,24 @@ for (let index = 0; index < calls.length; index += 1) {
   }
 }
 
+const research = await rpc("tools/call", {
+  name: "postlain_research_search",
+  arguments: { query: "quantum computing", providers: ["crossref"], limitPerProvider: 2 }
+}, 9);
+assert.ok(research && Array.isArray(research.content), "research_search: missing MCP content");
+assert.notEqual(research.isError, true, "research_search returned isError");
+const researchPayload = JSON.parse(research.content.find((item) => item.type === "text")?.text || "{}");
+assert.equal(researchPayload.query, "quantum computing");
+const crossref = researchPayload.providers?.find((provider) => provider.provider === "crossref");
+assert.ok(crossref, "research_search omitted the Crossref provider result");
+assert.ok(crossref.results?.length > 0, "Crossref returned no source records for the E2E query");
+assert.ok(crossref.results.every((item) =>
+  item.source?.url?.startsWith("https://") &&
+  item.source?.id?.startsWith("crossref:") &&
+  Number.isFinite(item.source?.retrievedAt) &&
+  /^[a-f0-9]{64}$/.test(item.source?.contentHash || "")
+), "research_search returned a source record without canonical provenance metadata");
+
 const memoryKey = "production-e2e-" + randomBytes(8).toString("hex");
 let memoryId;
 try {
@@ -261,7 +280,7 @@ try {
       confidence: 1,
       sensitivity: "ordinary"
     }
-  }, 8);
+  }, 10);
   assert.ok(saved && Array.isArray(saved.content), "memory_remember: missing MCP content");
   const savedPayload = JSON.parse(saved.content.find((item) => item.type === "text")?.text || "{}");
   assert.equal(savedPayload.saved, true, "memory_remember did not confirm save");
@@ -271,14 +290,14 @@ try {
   const recalled = await rpc("tools/call", {
     name: "postlain_memory_recall",
     arguments: { query: memoryKey, scope: "owner", maxItems: 10, maxChars: 1000 }
-  }, 9);
+  }, 11);
   const recalledPayload = JSON.parse(recalled.content.find((item) => item.type === "text")?.text || "{}");
   assert.ok(recalledPayload.entries?.some((entry) => entry.id === memoryId), "memory_recall did not return the saved record");
 
   const forgotten = await rpc("tools/call", {
     name: "postlain_memory_forget",
     arguments: { id: memoryId }
-  }, 10);
+  }, 12);
   const forgottenPayload = JSON.parse(forgotten.content.find((item) => item.type === "text")?.text || "{}");
   assert.equal(forgottenPayload.deleted, true, "memory_forget did not confirm physical deletion");
   memoryId = undefined;
@@ -286,12 +305,12 @@ try {
   const afterForget = await rpc("tools/call", {
     name: "postlain_memory_recall",
     arguments: { query: memoryKey, scope: "owner", maxItems: 10, maxChars: 1000 }
-  }, 11);
+  }, 13);
   const afterForgetPayload = JSON.parse(afterForget.content.find((item) => item.type === "text")?.text || "{}");
   assert.ok(!afterForgetPayload.entries?.some((entry) => entry.id === savedPayload.memory.id), "memory_recall returned a physically deleted record");
 } finally {
   if (memoryId) {
-    await rpc("tools/call", { name: "postlain_memory_forget", arguments: { id: memoryId } }, 12);
+    await rpc("tools/call", { name: "postlain_memory_forget", arguments: { id: memoryId } }, 14);
   }
 }
 
@@ -306,6 +325,7 @@ console.log(JSON.stringify({
     "tools_list",
     "all_foundation_tools_called",
     "research_review_citation_round_trip",
+    "live_crossref_source_discovery",
     "memory_remember_recall_forget_round_trip"
   ],
   protocolVersion,
