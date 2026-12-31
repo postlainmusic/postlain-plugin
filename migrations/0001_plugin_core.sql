@@ -19,12 +19,14 @@ CREATE TABLE IF NOT EXISTS memories (
   content TEXT NOT NULL,
   source_type TEXT NOT NULL CHECK(source_type IN ('user_instruction','conversation','file','tool','external_source')),
   source_reference TEXT,
+  actor_id TEXT,
   confidence REAL NOT NULL CHECK(confidence >= 0 AND confidence <= 1),
   sensitivity TEXT NOT NULL CHECK(sensitivity IN ('ordinary','private','restricted')),
   status TEXT NOT NULL CHECK(status IN ('active','superseded','deleted')),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   expires_at INTEGER,
+  deleted_at INTEGER,
   supersedes_id TEXT REFERENCES memories(id)
 );
 CREATE INDEX IF NOT EXISTS idx_memories_owner_scope ON memories(owner_id, scope_type, scope_id, status);
