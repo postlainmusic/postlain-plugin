@@ -91,13 +91,13 @@ const authorize = await request(authorizeUrl);
 expectStatus(authorize, 200, "owner authorization page");
 assert.match(authorize.headers.get("content-type") || "", /text\/html/i);
 const html = await authorize.text();
-const payload = extractInput(html, "payload");
-const sig = extractInput(html, "sig");
+const payload = extractInput(html, "scope_payload");
+const sig = extractInput(html, "scope_sig");
 assert.ok(payload && sig, "Owner consent payload or signature is missing");
 const scopes = [...html.matchAll(/name=['"]scope['"][^>]*value=['"]([^'"]+)['"]/gi)].map((match) => match[1]);
 assert.ok(scopes.includes("mcp:read"), "Owner consent page did not display the requested scope");
 
-const form = new URLSearchParams({ payload, sig, decision: "approve" });
+const form = new URLSearchParams({ scope_payload: payload, scope_sig: sig, decision: "approve" });
 for (const scope of scopes) form.append("scope", scope);
 const consent = await request(BASE + "/authorize", {
   method: "POST",
@@ -170,7 +170,10 @@ const expected = [
   "postlain_design_quality_review",
   "postlain_evidence_review",
   "postlain_harness_review",
-  "postlain_workflow_plan"
+  "postlain_workflow_plan",
+  "postlain_memory_remember",
+  "postlain_memory_recall",
+  "postlain_memory_forget"
 ].sort();
 assert.deepEqual(names, expected, "MCP tool inventory mismatch");
 
@@ -220,6 +223,53 @@ for (let index = 0; index < calls.length; index += 1) {
   assert.notEqual(result.isError, true, name + ": tool returned isError");
 }
 
+const memoryKey = "production-e2e-" + randomBytes(8).toString("hex");
+let memoryId;
+try {
+  const saved = await rpc("tools/call", {
+    name: "postlain_memory_remember",
+    arguments: {
+      key: memoryKey,
+      value: "Temporary production OAuth and D1 memory round-trip verification.",
+      scope: "owner",
+      sourceType: "user_instruction",
+      confidence: 1,
+      sensitivity: "ordinary"
+    }
+  }, 8);
+  assert.ok(saved && Array.isArray(saved.content), "memory_remember: missing MCP content");
+  const savedPayload = JSON.parse(saved.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(savedPayload.saved, true, "memory_remember did not confirm save");
+  memoryId = savedPayload.memory?.id;
+  assert.ok(memoryId, "memory_remember did not return a memory id");
+
+  const recalled = await rpc("tools/call", {
+    name: "postlain_memory_recall",
+    arguments: { query: memoryKey, scope: "owner", maxItems: 10, maxChars: 1000 }
+  }, 9);
+  const recalledPayload = JSON.parse(recalled.content.find((item) => item.type === "text")?.text || "{}");
+  assert.ok(recalledPayload.entries?.some((entry) => entry.id === memoryId), "memory_recall did not return the saved record");
+
+  const forgotten = await rpc("tools/call", {
+    name: "postlain_memory_forget",
+    arguments: { id: memoryId }
+  }, 10);
+  const forgottenPayload = JSON.parse(forgotten.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(forgottenPayload.deleted, true, "memory_forget did not confirm physical deletion");
+  memoryId = undefined;
+
+  const afterForget = await rpc("tools/call", {
+    name: "postlain_memory_recall",
+    arguments: { query: memoryKey, scope: "owner", maxItems: 10, maxChars: 1000 }
+  }, 11);
+  const afterForgetPayload = JSON.parse(afterForget.content.find((item) => item.type === "text")?.text || "{}");
+  assert.ok(!afterForgetPayload.entries?.some((entry) => entry.id === savedPayload.memory.id), "memory_recall returned a physically deleted record");
+} finally {
+  if (memoryId) {
+    await rpc("tools/call", { name: "postlain_memory_forget", arguments: { id: memoryId } }, 12);
+  }
+}
+
 console.log(JSON.stringify({
   status: "passed",
   checks: [
@@ -229,7 +279,8 @@ console.log(JSON.stringify({
     "access_and_refresh_token_issued",
     "mcp_initialize",
     "tools_list",
-    "all_five_tools_called"
+    "all_five_foundation_tools_called",
+    "memory_remember_recall_forget_round_trip"
   ],
   protocolVersion,
   tools: names
