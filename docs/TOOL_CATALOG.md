@@ -2,9 +2,9 @@
 
 ## Tool design rules
 
-Each tool must map to a recognizable user goal, have a narrow schema, state its limits, and return structured results. A tool must never claim to have performed an action it only planned or evaluated.
+Each tool maps to a recognizable user goal, has a narrow schema, states its limits, and returns structured results. A tool must never claim to have performed an action it only planned or evaluated.
 
-## Implemented MCP tools
+## Live MCP tools
 
 ### `postlain_capabilities`
 - Purpose: disclose implemented and unavailable capabilities.
@@ -35,9 +35,9 @@ Each tool must map to a recognizable user goal, have a narrow schema, state its 
 - Side effects: none.
 - Important: it validates the submitted review record; it does not inspect the original design artifact or authenticate evidence.
 
-## Memory tools
+## Production Memory tools
 
-Memory tools are registered only when the request carries the server-issued owner OAuth props. The owner identity is derived from those props, never accepted as a tool argument. The current personal deployment uses the fixed principal `postlain-owner`; no additional owner-verification step is required.
+Memory tools are registered only when the request carries server-issued owner OAuth props. The owner identity is derived from those props, never accepted as a tool argument. The personal deployment uses the fixed principal `postlain-owner`; no additional owner-verification step is required.
 
 ### `postlain_memory_remember`
 - Purpose: save a memory with scope, provenance, confidence, sensitivity, optional expiry, and optional supersession.
@@ -57,7 +57,12 @@ Memory tools are registered only when the request carries the server-issued owne
 - Access: authenticated owner only.
 - Side effects: physically deletes memory content and writes a content-free audit event in a D1 batch.
 
-**Runtime status:** these tools are integrated in source and the D1 schema tables are present. A live Cloudflare inspection shows the deployed Worker currently has no D1 binding, while the D1 database has zero memory/audit records. The tools will become operational only after the reviewed Worker bundle is deployed with the D1 binding and the live OAuth/MCP flow is verified.
+## Production verification
+
+- D1 `postlain-plugin` is bound to the deployed Worker as `MEMORY_DB`.
+- All four migration files are applied, including the migration from legacy `user` scope to the current `owner` scope vocabulary.
+- Authenticated production E2E verifies DCR, browser-bound one-time OAuth consent with PKCE, token exchange, MCP initialization, tools/list, all five foundation tool calls, and Memory remember → recall → forget.
+- After the E2E test, the memory table has no remaining test row and the content-free audit event remains.
 
 ## Planned tools
 
@@ -68,10 +73,8 @@ Planned tools are not exposed until their backing systems and authorization are 
 | Research | Search and retrieve source-backed evidence | Research provider integration, source validation |
 | Workflow | Create, assign, update, and inspect durable tasks | Persistence, audit, permissions |
 | Approval | Request, decide, revoke, and inspect approvals | Human approval model, audit |
-| Quality | Evaluate deliverables against configurable rubrics | Versioned rubrics and evidence model |
-| Design | Research, critique, and validate design work | Research pipeline and quality framework |
 | Execution | Run approved external actions | Least privilege, idempotency, human gates |
-| Collaboration | Consult specialist agents and exchange artifacts | Agent identity and future Office protocol |
+| Collaboration | Consult specialist agents and exchange artifacts | Agent identity and POSTLAIN Office protocol |
 
 ## Tool evolution
 
