@@ -1,8 +1,8 @@
 # POSTLAIN Plugin Production Deployment Plan
 
-Status: OAuth consent hardening, source-level D1 memory repository, and owner-scoped memory MCP tool registration are committed. The D1 schema tables are present. Production memory is not enabled because the currently deployed Worker has no D1 binding.
+Status: Production Memory is deployed and verified. The production Worker has the D1 binding, the schema migrations are applied, and authenticated OAuth/MCP end-to-end testing has completed the remember → recall → forget round trip.
 
-## Target
+## Production target
 
 - Worker: `postlain-plugin`
 - MCP endpoint: `https://postlain-plugin.postlain-music.workers.dev/mcp`
@@ -10,62 +10,68 @@ Status: OAuth consent hardening, source-level D1 memory repository, and owner-sc
 - Transport: MCP Streamable HTTP at `/mcp`.
 - Repository: `postlainmusic/postlain-plugin`, `main` only.
 
-## Isolated resources
+## Deployed resources
 
-| Resource | Status | Purpose |
+| Resource | Production state | Purpose |
 | --- | --- | --- |
-| Worker `postlain-plugin` | Existing deployment target; current deployed version predates the memory tool integration | MCP endpoint |
-| D1 `postlain-plugin` | Exists; 12 application tables are present; memory and audit tables currently contain zero rows | Private owner-scoped memory store |
-| KV `POSTLAIN_PLUGIN_OAUTH_KV` | Exists and is bound to the deployed Worker | OAuth Provider token, client and authorization state |
-| Existing POSTLAIN ID, Finance, MCP, Launcher and website resources | No change | Explicitly outside this deployment |
+| Worker `postlain-plugin` | Deployed; latest verified release includes Memory MCP tools | MCP endpoint |
+| D1 `postlain-plugin` | Bound as `MEMORY_DB`; schema migrations applied | Private owner-scoped Memory and Plugin records |
+| KV `POSTLAIN_PLUGIN_OAUTH_KV` | Bound as `OAUTH_KV` | OAuth Provider token, client and authorization state |
 
-## Personal plugin OAuth authentication
+No existing POSTLAIN ID, Finance, MCP, Launcher, or website resource was changed.
 
-- No Google OAuth and no POSTLAIN ID database dependency.
-- ChatGPT connects through the server's OAuth 2.1 authorization flow, including PKCE and token lifecycle handled by Cloudflare Workers OAuth Provider.
-- The authorization page uses a one-click consent action protected by one-time state and browser-bound CSRF protections. No password or separate owner access code is required.
-- This is a single-owner personal deployment. Successful consent issues server-defined OAuth props `{ userId: "postlain-owner", role: "owner" }`.
-- Memory tools derive the owner identity from those verified OAuth props. The caller cannot choose an owner ID or read another principal's records.
-- No additional owner-verification ceremony is required for this personal deployment.
-- The OAuth consent flow still requires the user to approve each client connection. The fixed owner principal is a deployment-level assumption for personal use.
+## Personal OAuth authentication
+
+- No Google OAuth or POSTLAIN ID database dependency.
+- ChatGPT connects through OAuth 2.1, including PKCE and token lifecycle handled by Cloudflare Workers OAuth Provider.
+- The authorization page uses one-click consent protected by one-time state and browser-bound CSRF protections.
+- The personal deployment uses the server-defined owner principal `postlain-owner`.
+- Memory tools derive owner identity from verified OAuth props. The caller cannot choose an owner ID or read another principal's records.
+- No separate owner-verification ceremony is required.
 
 ## Data handling
 
 - Memory rows are partitioned by the server-derived principal.
 - Owner-scope memory IDs are forced to that principal.
-- Memory deletion physically removes content and retains only a content-free audit event.
+- Supported scopes: owner, project, task, agent, session.
+- Memory records retain provenance, confidence, sensitivity, expiry, supersession, and actor metadata.
 - Restricted memories are excluded from recall by default.
-- Current D1 inspection shows zero memory rows and zero audit rows.
-- No connection to the Finance database or existing MCP Worker.
+- Memory deletion physically removes content and retains only a content-free audit event.
+- The production E2E test created a temporary memory, recalled it, physically deleted it, and verified it was absent from subsequent recall. The audit event remains without the memory content.
 
-## Source integration
+## Applied migrations
 
-Completed:
-- Added the D1 binding to source configuration.
-- Implemented the D1 memory repository with owner-scoped reads/writes, supersession, expiry, sensitivity, provenance, and physical deletion.
-- Registered `postlain_memory_remember`, `postlain_memory_recall`, and `postlain_memory_forget` using OAuth auth props.
-- Added tests for owner identity resolution and memory repository ownership boundaries.
-- Updated capability disclosure and documentation to distinguish source integration from production availability.
-- Cloudflare read-only inspection confirmed the D1 schema tables exist.
+- `0001_plugin_core.sql`
+- `0002_memory_actor_and_deletion.sql`
+- `0002_owner_auth_attempts.sql`
+- `0003_memory_scope_vocabulary.sql`
 
-Not completed:
-- The deployed Worker currently has no D1 binding (Cloudflare deployed architecture inspection).
-- The latest source bundle has not been deployed.
-- Live ChatGPT MCP calls for remember/recall/forget have not been verified.
+The final migration rebuilds the legacy Memory table with the current scope vocabulary and maps any legacy `user` scope to `owner`, preserving existing rows and recreating the relevant indexes.
 
-## Deployment and verification
+## Production verification
 
-Before production activation:
-1. Review the memory tool and binding diff.
-2. Obtain explicit approval for production Worker deployment with the D1 binding.
-3. Deploy the CI-verified `main` bundle and verify the D1 binding is present.
-4. Connect through ChatGPT and test remember → recall → supersede → forget, including owner isolation and restricted-memory defaults.
-5. Confirm OAuth discovery, PKCE, client registration, consent, token audience, scopes, expiry, revocation and invalid-token rejection.
-6. Confirm health and rollback readiness before calling the integration complete.
+The production GitHub Actions run completed successfully:
+- Dependency audit: zero vulnerabilities.
+- Cloudflare build and binding type generation: pass.
+- TypeScript typecheck and unit tests: pass.
+- D1 migration application: pass.
+- Worker deployment and public endpoint smoke tests: pass.
+- OAuth E2E: dynamic client registration, browser-bound one-time owner consent with PKCE, authorization-code exchange, access/refresh tokens.
+- MCP E2E: initialize, tools/list, all five foundation tools called.
+- Memory E2E: remember → recall → forget, followed by recall confirming the deleted record is absent.
 
-## Explicit non-actions
+## Rollback and recovery
 
-- Do not alter existing identity, Finance, MCP, Launcher or website resources.
-- Do not deploy production without separate explicit approval.
-- Do not use a fixed bearer token as the ChatGPT connection credential.
-- Do not claim live memory or connection is complete until a real OAuth connection and MCP tool call succeed.
+- Worker code rollback does not roll back D1 schema changes.
+- Preserve the D1 migration history and use a forward migration for future schema changes.
+- If an OAuth or MCP smoke test fails after a deployment, inspect the CI logs and Cloudflare deployment version before changing endpoint availability.
+- Do not remove Memory tools or bindings without checking whether the current ChatGPT connection depends on them.
+
+## Future work
+
+Not part of the completed Memory deployment:
+- External research provider integration.
+- External tool execution.
+- Agent-to-agent orchestration.
+- POSTLAIN Office integration.
+- Reproducible Plugin benchmark and score gate.
