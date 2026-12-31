@@ -30,11 +30,12 @@ The production MCP server exposes:
 - `postlain_workflow_plan`: produce a structured workflow plan;
 - `postlain_evidence_review`: check evidence coverage and traceability metadata;
 - `postlain_design_quality_review`: apply the ten-dimension design-quality gate;
+- `postlain_research_review`: review supplied source metadata, freshness, and citation integrity without claiming independent source verification;
 - `postlain_memory_remember`: save a durable, sourced, scoped memory;
 - `postlain_memory_recall`: retrieve fresh owner-scoped memories with optional filters;
 - `postlain_memory_forget`: permanently delete an owned memory while retaining a content-free audit event;\n- `postlain_research_search`: discover live scholarly records through Crossref and reference pages through Wikipedia, with canonical URLs and retrieval provenance.
 
-Memory tools derive the owner ID from server-issued OAuth props. Callers cannot provide or override it. The personal deployment uses one fixed owner principal (`postlain-owner`) and requires no separate owner-verification ceremony.
+Research review is deliberately limited to caller-supplied material. It does not perform live web search, fetch source pages, authenticate publishers, or verify claim-to-source support. A live research provider adapter remains a separate implementation step.\n\nMemory tools derive the owner ID from server-issued OAuth props. Callers cannot provide or override it. The personal deployment uses one fixed owner principal (`postlain-owner`) and requires no separate owner-verification ceremony.
 
 ## Production Memory status
 
