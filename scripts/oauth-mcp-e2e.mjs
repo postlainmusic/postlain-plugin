@@ -171,6 +171,7 @@ const expected = [
   "postlain_design_quality_review",
   "postlain_evidence_review",
   "postlain_harness_review",
+  "postlain_research_review",
   "postlain_workflow_plan",
   "postlain_memory_remember",
   "postlain_memory_recall",
@@ -215,6 +216,24 @@ const calls = [
       evidenceReference: "CI production E2E run",
       severity: "low"
     }]
+  }],
+  ["postlain_research_review", {
+    topic: "Production OAuth and MCP verification",
+    sources: [{
+      id: "ci-run",
+      url: "https://github.com/postlainmusic/postlain-plugin/actions",
+      title: "POSTLAIN Plugin GitHub Actions",
+      publisher: "GitHub",
+      sourceType: "official",
+      retrievedAt: Date.now(),
+      contentHash: "e2e-fixture"
+    }],
+    claims: [{
+      id: "claim-1",
+      statement: "The research review tool returns structured citation validation.",
+      kind: "observed_fact",
+      citationIds: ["ci-run"]
+    }]
   }]
 ];
 
@@ -223,6 +242,11 @@ for (let index = 0; index < calls.length; index += 1) {
   const result = await rpc("tools/call", { name, arguments: args }, index + 3);
   assert.ok(result && Array.isArray(result.content), name + ": missing MCP content");
   assert.notEqual(result.isError, true, name + ": tool returned isError");
+  if (name === "postlain_research_review") {
+    const review = JSON.parse(result.content.find((item) => item.type === "text")?.text || "{}");
+    assert.equal(review.groundingStatus, "grounded", "research review did not accept the cited test claim");
+    assert.equal(review.verification?.sourceRetrieval, "not_performed", "research review overstated source verification");
+  }
 }
 
   const research = await rpc("tools/call", {
@@ -295,7 +319,8 @@ console.log(JSON.stringify({
     "access_and_refresh_token_issued",
     "mcp_initialize",
     "tools_list",
-    "all_five_foundation_tools_called",
+    "all_foundation_tools_called",
+    "research_review_citation_round_trip",
     "live_crossref_source_discovery",
     "memory_remember_recall_forget_round_trip"
   ],
