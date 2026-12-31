@@ -60,9 +60,9 @@ async function fetchJson(url: URL): Promise<unknown> {
     redirect: "error"
   });
   if (!response.ok) throw new Error("Research provider returned HTTP " + response.status);
-  const length = Number(response.headers.get("content-length") || 0);
-  if (length > 1_500_000) throw new Error("Research provider response exceeded the size limit");
-  return response.json();
+  const body = await response.text();
+  if (body.length > 1_500_000) throw new Error("Research provider response exceeded the size limit");
+  return JSON.parse(body) as unknown;
 }
 
 export async function searchCrossref(query: string, limit = 5): Promise<ResearchSearchResult> {
@@ -87,12 +87,13 @@ export async function searchCrossref(query: string, limit = 5): Promise<Research
       ? item.author.slice(0, 12).map((author) => cleanText((author as Record<string, unknown>).name || [ (author as Record<string, unknown>).given, (author as Record<string, unknown>).family ].filter(Boolean).join(" "), 120)).filter(Boolean)
       : [];
     const id = "crossref:" + (doi || await digest(sourceUrl)).toLowerCase();
+    const publishedAt = dateTimestamp((item.published as Record<string, unknown> | undefined)?.["date-parts"]);
     results.push({
       source: {
         id, url: sourceUrl, title, publisher,
         sourceType: sourceTypeFromPublisher(publisher),
         retrievedAt,
-        ...(dateTimestamp((item.published as Record<string, unknown> | undefined)?.["date-parts"]) ? { publishedAt: dateTimestamp((item.published as Record<string, unknown>).["date-parts"]) } : {}),
+        ...(publishedAt !== undefined ? { publishedAt } : {}),
         contentHash: await digest(title + "\n" + abstract)
       },
       snippet: abstract || "Bibliographic record indexed by Crossref.",
