@@ -61,6 +61,9 @@ export class D1MemoryStore {
     const validation = validateMemoryEntry(input.entry);
     if (!validation.valid) throw new Error(validation.errors.join(" "));
     const entry = input.entry;
+    if (entry.scope === "owner" && entry.scopeId !== input.ownerId) {
+      throw new Error("Owner-scope memory must use the authenticated owner id as its scope id.");
+    }
     const now = Date.now();
 
     if (entry.supersedesId) {
