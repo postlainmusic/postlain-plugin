@@ -11,6 +11,7 @@ import { OwnerAuthorizationHandler } from "./auth/owner";
 
 type Env = {
   OAUTH_KV: KVNamespace;
+  MEMORY_DB: D1Database;
   MCP_RESOURCE: string;
   OAUTH_PROVIDER?: OAuthHelpers;
 };
