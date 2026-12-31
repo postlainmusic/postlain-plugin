@@ -57,7 +57,7 @@ Memory tools are registered only when the request carries the server-issued owne
 - Access: authenticated owner only.
 - Side effects: physically deletes memory content and writes a content-free audit event in a D1 batch.
 
-**Runtime status:** these tools are integrated in source but not operational in production. The dedicated D1 database currently has zero tables, the migration has not been applied, and the deployed Worker does not yet have the D1 binding. Reads/writes will fail until migration and deployment are separately approved and completed.
+**Runtime status:** these tools are integrated in source and the D1 schema tables are present. A live Cloudflare inspection shows the deployed Worker currently has no D1 binding, while the D1 database has zero memory/audit records. The tools will become operational only after the reviewed Worker bundle is deployed with the D1 binding and the live OAuth/MCP flow is verified.
 
 ## Planned tools
 
