@@ -65,7 +65,7 @@ jobs:
   deploy:
     name: Deploy production Worker
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.POSTLAIN_AUTO_DEPLOY == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Check deployment credentials
