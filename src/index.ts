@@ -47,7 +47,7 @@ function createServer() {
           "Owner-scoped persistent memory MCP tools backed by a D1 repository (source-integrated)"
         ],
         not_operational_yet: [
-          "Persistent memory storage until the D1 migration is applied and the Worker is deployed with its binding",
+          "Persistent memory storage until the Worker is deployed with its D1 binding",
           "External research provider integration",
           "External tool execution",
           "Agent-to-agent orchestration",
