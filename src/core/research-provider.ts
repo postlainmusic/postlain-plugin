@@ -118,25 +118,30 @@ export async function searchWikipedia(query: string, limit = 5): Promise<Researc
   const payload = await fetchJson(url) as {
     query?: { search?: Array<{ title?: string; snippet?: string; pageid?: number }> };
   };
-  const results = await Promise.all((payload.query?.search ?? []).map(async (item) => {
+  const mapped = await Promise.all((payload.query?.search ?? []).map(async (item) => {
     const title = cleanText(item.title, 300);
     const snippet = cleanText(item.snippet, 1000);
     const pageId = Number(item.pageid);
     if (!title || !Number.isInteger(pageId) || pageId <= 0) return undefined;
     const sourceUrl = "https://en.wikipedia.org/?curid=" + pageId;
-    return {
+    const result: ResearchResult = {
       source: {
         id: "wikipedia:" + pageId,
         url: sourceUrl,
         title,
         publisher: "Wikipedia",
-        sourceType: "community" as const,
+        sourceType: "community",
         retrievedAt,
         contentHash: await digest(title + "\n" + snippet)
       },
       snippet
     };
+    return result;
   }));
+  const results: ResearchResult[] = [];
+  for (const item of mapped) {
+    if (item !== undefined) results.push(item);
+  }
   return {
     query, provider: "wikipedia", retrievedAt,
     results: results.filter((item): item is ResearchResult => Boolean(item)),
