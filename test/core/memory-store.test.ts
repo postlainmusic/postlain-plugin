@@ -84,3 +84,28 @@ test("D1MemoryStore.forget cannot delete another owner's memory", async () => {
   assert.equal(deleted, false);
   assert.equal(db.batches.length, 0);
 });
+
+test("D1MemoryStore refuses cross-owner supersession", async () => {
+  const db = new FakeD1();
+  db.firstRow = null;
+  await assert.rejects(
+    () => new D1MemoryStore(db as unknown as D1Database).put({
+      ownerId: "owner-a",
+      entry: { ...entry, supersedesId: "other-owner-memory" }
+    }),
+    /does not exist for this owner/
+  );
+  assert.equal(db.batches.length, 0);
+});
+
+test("D1MemoryStore binds owner-scope IDs to the authenticated owner", async () => {
+  const db = new FakeD1();
+  await assert.rejects(
+    () => new D1MemoryStore(db as unknown as D1Database).put({
+      ownerId: "owner-a",
+      entry: { ...entry, scope: "owner", scopeId: "owner-b" }
+    }),
+    /authenticated owner id/
+  );
+  assert.equal(db.batches.length, 0);
+});
