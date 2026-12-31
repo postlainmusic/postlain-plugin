@@ -63,6 +63,25 @@ export class D1MemoryStore {
     const entry = input.entry;
     const now = Date.now();
 
+    if (entry.supersedesId) {
+      const previous = await this.db.prepare(
+        "SELECT id, scope_type, scope_id, memory_key FROM memories WHERE owner_id = ? AND id = ? AND status = 'active' LIMIT 1"
+      ).bind(input.ownerId, entry.supersedesId).first<{
+        id: string;
+        scope_type: MemoryScope;
+        scope_id: string;
+        memory_key: string;
+      }>();
+      if (!previous) throw new Error("The memory being superseded does not exist for this owner.");
+      if (
+        previous.scope_type !== entry.scope ||
+        previous.scope_id !== entry.scopeId ||
+        previous.memory_key.trim().toLowerCase() !== entry.key.trim().toLowerCase()
+      ) {
+        throw new Error("A memory can only supersede an active entry with the same owner, scope, scope id, and key.");
+      }
+    }
+
     const insert = this.db.prepare(
       `INSERT INTO memories (
         id, owner_id, scope_type, scope_id, memory_key, content, source_type,
