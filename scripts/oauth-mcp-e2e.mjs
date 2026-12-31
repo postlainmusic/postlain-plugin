@@ -91,13 +91,14 @@ const authorize = await request(authorizeUrl);
 expectStatus(authorize, 200, "owner authorization page");
 assert.match(authorize.headers.get("content-type") || "", /text\/html/i);
 const html = await authorize.text();
+const handle = extractInput(html, "handle");
 const payload = extractInput(html, "scope_payload");
 const sig = extractInput(html, "scope_sig");
 assert.ok(payload && sig, "Owner consent payload or signature is missing");
 const scopes = [...html.matchAll(/name=['"]scope['"][^>]*value=['"]([^'"]+)['"]/gi)].map((match) => match[1]);
 assert.ok(scopes.includes("mcp:read"), "Owner consent page did not display the requested scope");
 
-const form = new URLSearchParams({ scope_payload: payload, scope_sig: sig, decision: "approve" });
+const form = new URLSearchParams({ handle, scope_payload: payload, scope_sig: sig, decision: "approve" });
 for (const scope of scopes) form.append("scope", scope);
 const consent = await request(BASE + "/authorize", {
   method: "POST",
