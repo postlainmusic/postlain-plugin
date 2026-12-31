@@ -174,7 +174,8 @@ const expected = [
   "postlain_workflow_plan",
   "postlain_memory_remember",
   "postlain_memory_recall",
-  "postlain_memory_forget"
+  "postlain_memory_forget",
+  "postlain_research_search"
 ].sort();
 assert.deepEqual(names, expected, "MCP tool inventory mismatch");
 
@@ -223,6 +224,20 @@ for (let index = 0; index < calls.length; index += 1) {
   assert.ok(result && Array.isArray(result.content), name + ": missing MCP content");
   assert.notEqual(result.isError, true, name + ": tool returned isError");
 }
+
+  const research = await rpc("tools/call", {
+    name: "postlain_research_search",
+    arguments: { query: "quantum computing", providers: ["crossref"], limitPerProvider: 2 }
+  }, 7);
+  assert.ok(research && Array.isArray(research.content), "research_search: missing MCP content");
+  assert.notEqual(research.isError, true, "research_search returned isError");
+  const researchPayload = JSON.parse(research.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(researchPayload.query, "quantum computing");
+  assert.ok(researchPayload.providers?.some((provider) =>
+    provider.provider === "crossref" && provider.results?.every((item) =>
+      item.source?.url?.startsWith("https://") && item.source?.id?.startsWith("crossref:")
+    )
+  ), "research_search returned no canonical Crossref source records");
 
 const memoryKey = "production-e2e-" + randomBytes(8).toString("hex");
 let memoryId;
@@ -281,6 +296,7 @@ console.log(JSON.stringify({
     "mcp_initialize",
     "tools_list",
     "all_five_foundation_tools_called",
+    "live_crossref_source_discovery",
     "memory_remember_recall_forget_round_trip"
   ],
   protocolVersion,
