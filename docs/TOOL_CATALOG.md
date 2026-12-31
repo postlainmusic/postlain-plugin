@@ -35,7 +35,7 @@ Each tool maps to a recognizable user goal, has a narrow schema, states its limi
 - Side effects: none.
 - Important: it validates the submitted review record; it does not inspect the original design artifact or authenticate evidence.
 
-## Production Memory tools
+### `postlain_research_review`\n- Purpose: review a caller-supplied research brief for duplicate URLs, source freshness metadata, heuristic source-quality signals, and citation integrity.\n- Access: authenticated OAuth client, stateless, read-only.\n- Side effects: none.\n- Important: it does not search the web, retrieve source pages, authenticate publishers, or independently verify that source content supports a claim. Its credibility score is heuristic, not a factual trust guarantee.\n\n## Production Memory tools
 
 Memory tools are registered only when the request carries server-issued owner OAuth props. The owner identity is derived from those props, never accepted as a tool argument. The personal deployment uses the fixed principal `postlain-owner`; no additional owner-verification step is required.
 
