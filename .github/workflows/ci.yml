@@ -48,6 +48,8 @@ jobs:
             vulnerabilities
           }, null, 2));
           NODE
+      - name: Enforce dependency audit threshold
+        run: npm audit --audit-level=high
       - name: Cloudflare build and binding type generation
         run: npm run build
       - name: Upload Worker bundle
