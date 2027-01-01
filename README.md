@@ -21,14 +21,14 @@ POSTLAIN Plugin is the canonical remote MCP gateway for ChatGPT, Gemini, Antigra
 - `postlain_design_quality_review`: apply the ten-dimension design-quality rubric to submitted findings.
 
 ### Platform administration (consolidated from the legacy Gemini Worker)
-- `gh_api`: full GitHub API access to every repository and branch permitted by the connected GitHub token.
-- `cf_api`: full Cloudflare API access within the configured account, permitted by the connected Cloudflare token.
+- `gh_api`: full GitHub API access to every resource permitted by the connected GitHub token, across owners and repositories.
+- `cf_api`: full Cloudflare API access to every resource permitted by the connected Cloudflare token.
 - `repo_commit_batch`: atomic multi-file commits to any branch in any repository the GitHub token can access. Expected HEAD and idempotency keys protect against stale and duplicate writes.
-- `ci_runs_summary`: inspect GitHub Actions runs for any accessible repository.
-- `pages_deploy_audit`: inspect Pages deployment state.
-- `r2_manifest_check`: inspect R2 bucket metadata and manifest coordinates.
+- `ci_runs_summary`: inspect GitHub Actions runs for any accessible owner and repository.
+- `pages_deploy_audit`: inspect Pages deployment state in the configured account.
+- `r2_manifest_check`: inspect R2 bucket metadata and manifest coordinates in the configured account.
 
-Platform tools use the gateway OAuth write scope and the connected platform tokens. There is no application-level repository allowlist, branch allowlist, or per-mutation confirmation gate. Effective access is determined by the permissions of the GitHub and Cloudflare tokens configured as Worker secrets.
+Platform tools use the gateway OAuth write scope and the connected platform tokens. There is no application-level repository allowlist, branch allowlist, account-path restriction, or per-mutation confirmation gate. Effective access is determined by the permissions of the GitHub and Cloudflare tokens configured as Worker secrets.
 
 ### Research
 - `postlain_research_search`: discover web pages through Firecrawl, scholarly metadata through Crossref, and tertiary reference pages through Wikipedia.
