@@ -115,13 +115,13 @@ export class D1AgentTaskStore {
     const row: TaskRow = {
       id: input.id, title: input.title.trim(), description: input.description.trim(),
       role: input.role.trim(), assigned_agent_id: input.assignedAgentId ?? null,
-      status: "queued", dependencies_json: JSON.stringify(input.dependencies),
+      status: input.dependencies.length > 0 ? "blocked" : "queued", dependencies_json: JSON.stringify(input.dependencies),
       idempotency_key: input.idempotencyKey, created_at: now, updated_at: now
     };
     await this.db.batch([
       this.db.prepare(
-        "INSERT INTO agent_tasks (id, owner_id, title, description, role, assigned_agent_id, status, dependencies_json, idempotency_key, request_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)"
-      ).bind(row.id, ownerId, row.title, row.description, row.role, row.assigned_agent_id,
+        "INSERT INTO agent_tasks (id, owner_id, title, description, role, assigned_agent_id, status, dependencies_json, idempotency_key, request_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(row.id, ownerId, row.title, row.description, row.role, row.assigned_agent_id, row.status,
         row.dependencies_json, row.idempotency_key, requestHash, now, now),
       this.db.prepare(
         "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) VALUES (?, ?, 'agent_task.enqueue', 'agent_task', ?, ?, 'success', ?)"
