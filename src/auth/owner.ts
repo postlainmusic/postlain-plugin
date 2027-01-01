@@ -3,7 +3,7 @@ import {
   type OAuthHelpers
 } from "@cloudflare/workers-oauth-provider";
 
-type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers; OAUTH_KV?: KVNamespace };
+type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers; OAUTH_KV?: KVNamespace; MEMORY_DB?: D1Database };
 
 async function consentDiagnostics(request: Request, handle: string, env: AuthEnv) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(handle));
@@ -35,12 +35,13 @@ function page(title: string, body: string, status = 200, extra?: HeadersInit): R
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("cache-control", "no-store");
   headers.set("referrer-policy", "no-referrer");
-  headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))));
+  headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-" + nonce + "'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
   headers.set("x-content-type-options", "nosniff");
   return new Response(
     "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" +
     escapeHtml(title) + "</title><style>:root{color-scheme:dark;font-family:Inter,system-ui;background:#08090d;color:#f5f5f7}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,440px);padding:32px;border:1px solid #292b35;border-radius:20px;background:#11131a}h1{font-size:22px;margin:0 0 12px}p,small{color:#b8bac5;line-height:1.6}button{width:100%;padding:13px;border:0;border-radius:10px;background:#f3f4f7;color:#101116;font-weight:650;font-size:15px;cursor:pointer}.primary{display:block;margin-top:16px;padding:13px;border-radius:10px;background:#f3f4f7;color:#101116;text-align:center;text-decoration:none;font-weight:650}.secondary{margin-top:10px;background:#242733;color:#f3f4f7}small{display:block;margin-top:18px}ul{padding-left:22px;color:#d5d6de;line-height:1.8}strong{color:#fff}</style></head><body><main><h1>" +
-    escapeHtml(title) + "</h1>" + body + "</main></body></html>", { status, headers }
+    escapeHtml(title) + "</h1>" + body.replaceAll("__POSTLAIN_NONCE__", nonce) + "</main></body></html>", { status, headers }
   );
 }
 
@@ -75,6 +76,7 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       "<input type='hidden' name='restart_url' value='" + escapeHtml(request.url) + "'>" +
       "<button type='submit' name='decision' value='approve'>Connect POSTLAIN</button>" +
       "<button class='secondary' type='submit' name='decision' value='deny'>Cancel</button></form>" +
+      "<script nonce='__POSTLAIN_NONCE__'>document.querySelector('form')?.addEventListener('submit',function(event){if(this.dataset.submitting==='true'){event.preventDefault();return;}this.dataset.submitting='true';this.querySelectorAll('button[type=submit]').forEach(function(button){button.disabled=true;});});</script>" +
       "<small>This approval is tied to this browser and can only be used once.</small>";
 
     // Preserve the OAuth provider's browser-binding cookie unchanged. Its consent
@@ -109,6 +111,45 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
 
 
   const diagnostics = await consentDiagnostics(request, handle, env);
+  const db = env.MEMORY_DB;
+  const cookieName = "__Host-oauth-consent-" + diagnostics.handle_fingerprint;
+  const cookieValue = (request.headers.get("cookie") ?? "").split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(cookieName + "="))
+    ?.slice(cookieName.length + 1);
+  let handleHash = "";
+  let cookieHash = "";
+  if (decision === "approve" && db && cookieValue) {
+    const handleDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(handle));
+    handleHash = Array.from(new Uint8Array(handleDigest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const cookieDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(cookieValue));
+    cookieHash = Array.from(new Uint8Array(cookieDigest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const now = Date.now();
+    const claim = await db.prepare(
+      "INSERT OR IGNORE INTO oauth_consent_completions (handle_hash, cookie_hash, status, created_at, expires_at) VALUES (?, ?, 'processing', ?, ?)"
+    ).bind(handleHash, cookieHash, now, now + 120000).run();
+    if (claim.meta.changes === 0) {
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const existing = await db.prepare(
+          "SELECT cookie_hash, status, redirect_to, expires_at FROM oauth_consent_completions WHERE handle_hash = ?"
+        ).bind(handleHash).first<{cookie_hash:string;status:string;redirect_to:string|null;expires_at:number}>();
+        if (!existing || existing.cookie_hash !== cookieHash || existing.expires_at < Date.now()) break;
+        if (existing.status === "completed" && existing.redirect_to) {
+          console.info("POSTLAIN OAuth duplicate consent replayed", { code: "OAUTH_CONSENT_DUPLICATE_REPLAYED", handle_fingerprint: diagnostics.handle_fingerprint, request_id: diagnostics.request_id });
+          return new Response(null, { status: 302, headers: { location: existing.redirect_to, "cache-control": "no-store" } });
+        }
+        if (existing.status === "rejected") break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      const final = await db.prepare(
+        "SELECT cookie_hash, status, redirect_to, expires_at FROM oauth_consent_completions WHERE handle_hash = ?"
+      ).bind(handleHash).first<{cookie_hash:string;status:string;redirect_to:string|null;expires_at:number}>();
+      if (final?.cookie_hash === cookieHash && final.status === "completed" && final.redirect_to && final.expires_at >= Date.now()) {
+        return new Response(null, { status: 302, headers: { location: final.redirect_to, "cache-control": "no-store" } });
+      }
+      return page("Authorization is being completed", "<p>This connection is already being processed. Return to the AI app and wait for it to finish.</p>", 409);
+    }
+  }
   console.info("POSTLAIN OAuth consent submitted", {
     code: "OAUTH_CONSENT_SUBMITTED",
     ...diagnostics
@@ -135,12 +176,20 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
       handle_fingerprint: diagnostics.handle_fingerprint,
       request_id: diagnostics.request_id
     });
+    if (db && handleHash && cookieHash) {
+      await db.prepare("UPDATE oauth_consent_completions SET status = 'completed', redirect_to = ? WHERE handle_hash = ? AND status = 'processing'")
+        .bind(completed.redirectTo, handleHash).run();
+    }
     const headers = new Headers(approved.headers);
     headers.set("Location", completed.redirectTo);
     headers.set("Cache-Control", "no-store");
     return new Response(null, { status: 302, headers });
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Unknown consent validation error";
+    if (db && handleHash && cookieHash) {
+      await db.prepare("UPDATE oauth_consent_completions SET status = 'rejected' WHERE handle_hash = ? AND status = 'processing'")
+        .bind(handleHash).run();
+    }
     console.warn("POSTLAIN OAuth consent rejected", {
       code: "OAUTH_CONSENT_REJECTED",
       reason,
