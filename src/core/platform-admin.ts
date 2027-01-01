@@ -132,50 +132,135 @@ export async function callCloudflare(env: PlatformEnv, args: Record<string, unkn
   return cloudflare(env, method, path, args.query, args.body);
 }
 
+async function sha256(value: string): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export type PlatformCommitFile = { path: string; content: string; mode?: "100644" | "100755" };
+
+export async function platformCommitRequestHash(input: {
+  owner: string; repo: string; branch: string; message: string; expectedHead: string; files: PlatformCommitFile[];
+}): Promise<string> {
+  return sha256(JSON.stringify(input));
+}
+
+function validateCommitCoordinates(owner: string, repo: string, branch: string): void {
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(owner)) throw new Error("Invalid GitHub owner name.");
+  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) throw new Error("Invalid GitHub repository name.");
+  const invalidBranch = !branch || branch.length > 240 || branch.startsWith("/") || branch.endsWith("/") ||
+    branch.endsWith(".") || branch.includes("..") || branch.includes("//") || branch.includes("@{") ||
+    branch === "@" || branch.split("/").some((part) => part.startsWith(".") || part.endsWith(".lock")) ||
+    [...branch].some((character) => character.charCodeAt(0) < 33 || character.charCodeAt(0) === 127 || " ~^:?*[\\\\".includes(character));
+  if (invalidBranch) throw new Error("Invalid Git branch name.");
+}
+
+async function findCommittedBatch(
+  env: PlatformEnv,
+  input: { owner: string; repo: string; branch: string; expectedHead: string; idempotencyKey: string; filesCount: number }
+): Promise<{ ok: true; repository: string; branch: string; previous_sha: string; commit_sha: string; files_count: number } | null> {
+  const response = await github(env, "GET", `/repos/${input.owner}/${input.repo}/commits`, { sha: input.branch, per_page: 100 });
+  if (!response.ok || !Array.isArray(response.data)) return null;
+  const marker = `POSTLAIN-Idempotency-Key: ${input.idempotencyKey}`;
+  const committed = (response.data as Array<Record<string, any>>).find((item) => {
+    const message = String(item.commit?.message || "");
+    const hasMarker = message.split(/\\r?\\n/).some((line) => line.trim() === marker);
+    const hasExpectedParent = Array.isArray(item.parents) && item.parents.some((parent: Record<string, unknown>) => parent.sha === input.expectedHead);
+    return hasMarker && hasExpectedParent && typeof item.sha === "string";
+  });
+  if (!committed) return null;
+  return {
+    ok: true,
+    repository: `${input.owner}/${input.repo}`,
+    branch: input.branch,
+    previous_sha: input.expectedHead,
+    commit_sha: String(committed.sha),
+    files_count: input.filesCount
+  };
+}
+
 export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unknown> = {}) {
   const repo = String(args.repo || "");
   const owner = String(args.owner || env.GITHUB_OWNER || "postlainmusic");
   const branch = String(args.branch || "main");
   const message = String(args.message || "").trim();
-  const expectedHead = String(args.expected_head_sha || "");
-  const files = Array.isArray(args.files) ? args.files as Array<Record<string, unknown>> : [];
-  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(repo) || !message || files.length < 1 || files.length > 30) {
-    throw new Error("repo_commit_batch requires a valid repo, message, and 1-30 files.");
-  }
-  if (!expectedHead) throw new Error("expected_head_sha is required to prevent stale writes.");
+  const expectedHead = String(args.expected_head_sha || "").toLowerCase();
+  const rawFiles = Array.isArray(args.files) ? args.files as Array<Record<string, unknown>> : [];
   const idempotencyKey = String(args.idempotency_key || "");
+  validateCommitCoordinates(owner, repo, branch);
+  if (!message || message.length > 5000 || rawFiles.length < 1 || rawFiles.length > 30) {
+    throw new Error("repo_commit_batch requires a message of at most 5000 characters and 1-30 files.");
+  }
+  if (!/^[a-f0-9]{40}$/.test(expectedHead)) throw new Error("expected_head_sha must be a 40-character Git commit SHA.");
   if (!/^[A-Za-z0-9_.:-]{8,160}$/.test(idempotencyKey)) throw new Error("A valid idempotency_key is required.");
+  let totalFileBytes = 0;
+  const files: PlatformCommitFile[] = rawFiles.map((file) => {
+    const path = String(file.path || "");
+    const content = String(file.content ?? "");
+    const parts = path.split("/");
+    if (!path || path.length > 500 || path.startsWith("/") || path.includes("\\\\") ||
+        /[\\x00-\\x1f\\x7f]/.test(path) || parts.some((part) => !part || part === "." || part === "..")) {
+      throw new Error("Invalid repository file path.");
+    }
+    if (file.mode !== undefined && file.mode !== "100644" && file.mode !== "100755") {
+      throw new Error("Unsupported Git file mode.");
+    }
+    totalFileBytes += new TextEncoder().encode(content).byteLength;
+    if (totalFileBytes > PLATFORM_API_MAX_REQUEST_BYTES) throw new Error("Repository commit content exceeded the request size limit.");
+    return { path, content, mode: file.mode === "100755" ? "100755" : "100644" };
+  });
   if (!env.OAUTH_KV) throw new Error("Idempotency storage is unavailable.");
-  const cacheKey = `platform:commit:${owner}:${repo}:${idempotencyKey}`;
+
+  const requestHash = await platformCommitRequestHash({ owner, repo, branch, message, expectedHead, files });
+  const cacheKey = `platform:commit:v2:${await sha256(`${owner}\\n${repo}\\n${branch}\\n${idempotencyKey}`)}`;
   const cached = await env.OAUTH_KV.get(cacheKey);
-  if (cached) return JSON.parse(cached);
+  if (cached) {
+    const record = JSON.parse(cached) as { requestHash?: string; result?: unknown };
+    if (record.requestHash !== requestHash || record.result === undefined) {
+      throw new Error("Idempotency key was already used for a different repository commit request.");
+    }
+    return record.result;
+  }
+
+  const persist = async (result: unknown) => {
+    await env.OAUTH_KV!.put(cacheKey, JSON.stringify({ requestHash, result }), { expirationTtl: 86400 });
+    return result;
+  };
+  const recover = async () => {
+    const result = await findCommittedBatch(env, { owner, repo, branch, expectedHead, idempotencyKey, filesCount: files.length });
+    return result ? persist(result) : null;
+  };
 
   const ref = await github(env, "GET", `/repos/${owner}/${repo}/git/ref/heads/${branch}`);
   if (!ref.ok) throw new Error(`Unable to read branch ref: HTTP ${ref.status}`);
   const head = (ref.data as any)?.object?.sha;
-  if (head !== expectedHead) throw new Error(`Stale HEAD: expected ${expectedHead}, current ${String(head)}`);
+  if (head !== expectedHead) {
+    const recovered = await recover();
+    if (recovered) return recovered;
+    throw new Error(`Stale HEAD: expected ${expectedHead}, current ${String(head)}`);
+  }
   const commit = await github(env, "GET", `/repos/${owner}/${repo}/git/commits/${head}`);
   if (!commit.ok) throw new Error(`Unable to read base commit: HTTP ${commit.status}`);
   const baseTree = (commit.data as any)?.tree?.sha;
   const tree = await github(env, "POST", `/repos/${owner}/${repo}/git/trees`, undefined, {
     base_tree: baseTree,
-    tree: files.map((file) => {
-      const path = String(file.path || "");
-      if (!path || path.startsWith("/") || path.split("/").includes("..")) throw new Error("Invalid repository file path.");
-      return { path, mode: file.mode === "100755" ? "100755" : "100644", type: "blob", content: String(file.content ?? "") };
-    })
+    tree: files.map((file) => ({ path: file.path, mode: file.mode, type: "blob", content: file.content }))
   });
   if (!tree.ok) throw new Error(`Unable to create Git tree: HTTP ${tree.status}`);
   const nextCommit = await github(env, "POST", `/repos/${owner}/${repo}/git/commits`, undefined, {
-    message, tree: (tree.data as any)?.sha, parents: [head]
+    message: `${message}\\n\\nPOSTLAIN-Idempotency-Key: ${idempotencyKey}`,
+    tree: (tree.data as any)?.sha,
+    parents: [head]
   });
   if (!nextCommit.ok) throw new Error(`Unable to create Git commit: HTTP ${nextCommit.status}`);
   const nextSha = (nextCommit.data as any)?.sha;
   const advanced = await github(env, "PATCH", `/repos/${owner}/${repo}/git/refs/heads/${branch}`, undefined, { sha: nextSha, force: false });
-  if (!advanced.ok) throw new Error(`Unable to advance branch: HTTP ${advanced.status}`);
-  const result = { ok: true, repository: `${owner}/${repo}`, branch, previous_sha: head, commit_sha: nextSha, files_count: files.length };
-  await env.OAUTH_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 86400 });
-  return result;
+  if (!advanced.ok) {
+    const recovered = await recover();
+    if (recovered) return recovered;
+    throw new Error(`Unable to advance branch: HTTP ${advanced.status}`);
+  }
+  return persist({ ok: true, repository: `${owner}/${repo}`, branch, previous_sha: head, commit_sha: nextSha, files_count: files.length });
 }
 
 export async function ciRunsSummary(env: PlatformEnv, args: Record<string, unknown> = {}) {

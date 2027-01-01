@@ -8,6 +8,7 @@ import {
   r2ManifestCheck,
   PLATFORM_API_MAX_REQUEST_BYTES,
   PLATFORM_API_MAX_RESPONSE_BYTES,
+  platformCommitRequestHash,
   type PlatformEnv
 } from "../../src/core/platform-admin";
 
@@ -122,9 +123,10 @@ test("repoCommitBatch performs a guarded Git tree commit and stores its idempote
     assert.equal(calls.length, 5);
     assert.equal(calls[2].method, "POST");
     assert.equal(calls[3].body.parents[0], HEAD);
+    assert.match(calls[3].body.message, /POSTLAIN-Idempotency-Key: platform-test-commit-001/);
     assert.equal(calls[4].method, "PATCH");
     assert.equal(kv.writes.length, 1);
-    assert.equal(JSON.parse(kv.read() || "{}").commit_sha, NEXT_COMMIT);
+    assert.equal(JSON.parse(kv.read() || "{}").result.commit_sha, NEXT_COMMIT);
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -138,14 +140,21 @@ test("repoCommitBatch rejects stale HEAD before creating any Git objects", async
       expected_head_sha: HEAD, idempotency_key: "platform-test-stale-001",
       files: [{ path: "README.md", content: "must not write" }]
     }), /Stale HEAD/);
-    assert.equal(calls, 1);
+    assert.equal(calls, 2);
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("repoCommitBatch returns a cached idempotency receipt without calling GitHub again", async () => {
+test("repoCommitBatch returns a matching cached idempotency receipt without calling GitHub again", async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;
-  const cached = JSON.stringify({ ok: true, repository: "postlainmusic/postlain-plugin", branch: "main", commit_sha: NEXT_COMMIT });
+  const request = {
+    owner: "postlainmusic", repo: "postlain-plugin", branch: "main", message: "Replay",
+    expectedHead: HEAD, files: [{ path: "README.md", content: "same", mode: "100644" as const }]
+  };
+  const cached = JSON.stringify({
+    requestHash: await platformCommitRequestHash(request),
+    result: { ok: true, repository: "postlainmusic/postlain-plugin", branch: "main", commit_sha: NEXT_COMMIT }
+  });
   globalThis.fetch = (async () => { calls += 1; return response({}); }) as typeof fetch;
   try {
     const result = await repoCommitBatch(env({ OAUTH_KV: mockKv(cached).kv }), {
@@ -154,6 +163,74 @@ test("repoCommitBatch returns a cached idempotency receipt without calling GitHu
       files: [{ path: "README.md", content: "same" }]
     });
     assert.equal(result.commit_sha, NEXT_COMMIT);
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("repoCommitBatch rejects idempotency-key reuse with different parameters", async () => {
+  const originalFetch = globalThis.fetch;
+  const request = {
+    owner: "postlainmusic", repo: "postlain-plugin", branch: "main", message: "Original",
+    expectedHead: HEAD, files: [{ path: "README.md", content: "original", mode: "100644" as const }]
+  };
+  const cached = JSON.stringify({
+    requestHash: await platformCommitRequestHash(request),
+    result: { ok: true, commit_sha: NEXT_COMMIT }
+  });
+  let calls = 0;
+  globalThis.fetch = (async () => { calls += 1; return response({}); }) as typeof fetch;
+  try {
+    await assert.rejects(() => repoCommitBatch(env({ OAUTH_KV: mockKv(cached).kv }), {
+      repo: "postlain-plugin", branch: "main", message: "Changed",
+      expected_head_sha: HEAD, idempotency_key: "platform-test-cache-001",
+      files: [{ path: "README.md", content: "different" }]
+    }), /different repository commit request/);
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("repoCommitBatch recovers a completed GitHub commit when its KV receipt was not persisted", async () => {
+  const originalFetch = globalThis.fetch;
+  const kv = mockKv();
+  const marker = "POSTLAIN-Idempotency-Key: platform-test-recover-001";
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    calls.push(String(input));
+    if (calls.length === 1) return response({ object: { sha: NEXT_COMMIT } });
+    if (calls.length === 2) return response([{
+      sha: NEXT_COMMIT,
+      commit: { message: "Recovered commit\\n\\n" + marker },
+      parents: [{ sha: HEAD }]
+    }]);
+    throw new Error("Unexpected GitHub API request");
+  }) as typeof fetch;
+  try {
+    const result = await repoCommitBatch(env({ OAUTH_KV: kv.kv }), {
+      repo: "postlain-plugin", branch: "main", message: "Recovered commit",
+      expected_head_sha: HEAD, idempotency_key: "platform-test-recover-001",
+      files: [{ path: "README.md", content: "already committed" }]
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.commit_sha, NEXT_COMMIT);
+    assert.equal(calls.length, 2);
+    assert.equal(kv.writes.length, 1);
+    assert.equal(JSON.parse(kv.read() || "{}").result.commit_sha, NEXT_COMMIT);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("repoCommitBatch rejects unsafe owner, branch, and file coordinates before network access", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => { calls += 1; return response({}); }) as typeof fetch;
+  try {
+    const base = {
+      repo: "postlain-plugin", branch: "main", message: "Test",
+      expected_head_sha: HEAD, idempotency_key: "platform-test-invalid-001",
+      files: [{ path: "README.md", content: "test" }]
+    };
+    await assert.rejects(() => repoCommitBatch(env({ OAUTH_KV: mockKv().kv }), { ...base, owner: "../attacker" }), /Invalid GitHub owner/);
+    await assert.rejects(() => repoCommitBatch(env({ OAUTH_KV: mockKv().kv }), { ...base, branch: "main/../evil" }), /Invalid Git branch/);
+    await assert.rejects(() => repoCommitBatch(env({ OAUTH_KV: mockKv().kv }), { ...base, files: [{ path: "../README.md", content: "test" }] }), /Invalid repository file path/);
     assert.equal(calls, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
