@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { D1AgentTaskStore } from "../../src/core/agent-task-store";
+
+type RecordCall = { sql: string; values: unknown[] };
+class FakeStatement {
+  values: unknown[] = [];
+  constructor(readonly sql: string, private readonly db: FakeD1) {}
+  bind(...values: unknown[]) { this.values = values; return this; }
+  async all<T>() { this.db.calls.push({ sql: this.sql, values: this.values }); return { results: this.db.rows as T[] }; }
+  async first<T>() { this.db.calls.push({ sql: this.sql, values: this.values }); return this.db.firstRow as T | null; }
+}
+class FakeD1 {
+  calls: RecordCall[] = [];
+  batches: RecordCall[][] = [];
+  rows: Record<string, unknown>[] = [];
+  firstRow: Record<string, unknown> | null = null;
+  prepare(sql: string) { return new FakeStatement(sql, this); }
+  async batch(statements: FakeStatement[]) {
+    this.batches.push(statements.map((s) => ({ sql: s.sql, values: s.values })));
+    return [];
+  }
+}
+
+test("registerAgent is owner-scoped, idempotent for an identical identity, and audited", async () => {
+  const db = new FakeD1();
+  const store = new D1AgentTaskStore(db as unknown as D1Database);
+  const created = await store.registerAgent("owner-a", {
+    id: "agent-1", name: "Researcher", role: "research", capabilities: ["web-search"]
+  });
+  assert.equal(created.created, true);
+  assert.equal(db.batches[0].length, 2);
+  assert.equal(db.batches[0][0].values[1], "owner-a");
+  assert.match(db.batches[0][1].sql, /audit_events/);
+
+  db.firstRow = {
+    id: "agent-1", name: "Researcher", role: "research",
+    capabilities_json: '["web-search"]', status: "registered",
+    created_at: 10, updated_at: 10
+  };
+  const repeated = await store.registerAgent("owner-a", {
+    id: "agent-new", name: "Researcher", role: "research", capabilities: ["web-search"]
+  });
+  assert.equal(repeated.created, false);
+  assert.equal(repeated.agent.id, "agent-1");
+});
+
+test("registerAgent rejects changing capabilities under an existing name", async () => {
+  const db = new FakeD1();
+  db.firstRow = {
+    id: "agent-1", name: "Researcher", role: "research",
+    capabilities_json: '["web-search"]', status: "registered",
+    created_at: 10, updated_at: 10
+  };
+  await assert.rejects(() => new D1AgentTaskStore(db as unknown as D1Database).registerAgent(
+    "owner-a", { id: "agent-new", name: "Researcher", role: "research", capabilities: ["deploy"] }
+  ), /different role or capabilities/);
+  assert.equal(db.batches.length, 0);
+});
+
+test("enqueueTask persists a task and audit receipt with an idempotency hash", async () => {
+  const db = new FakeD1();
+  const result = await new D1AgentTaskStore(db as unknown as D1Database).enqueueTask("owner-a", {
+    id: "task-1", title: "Review", description: "Review source evidence", role: "reviewer",
+    dependencies: [], idempotencyKey: "request-1"
+  });
+  assert.equal(result.created, true);
+  assert.equal(result.task.status, "queued");
+  assert.equal(db.batches[0].length, 2);
+  assert.match(db.batches[0][0].sql, /INSERT INTO agent_tasks/);
+  assert.match(db.batches[0][1].sql, /audit_events/);
+  assert.equal(db.batches[0][0].values[1], "owner-a");
+});
+
+test("enqueueTask rejects assignment to an agent outside the owner's registry", async () => {
+  const db = new FakeD1();
+  db.firstRow = null;
+  await assert.rejects(() => new D1AgentTaskStore(db as unknown as D1Database).enqueueTask("owner-a", {
+    id: "task-1", title: "Review", description: "Review", role: "reviewer",
+    assignedAgentId: "foreign-agent", dependencies: [], idempotencyKey: "request-1"
+  }), /not registered and enabled/);
+  assert.equal(db.batches.length, 0);
+});
+
+test("enqueueTask returns same task for a matching idempotency key and rejects payload changes", async () => {
+  const db = new FakeD1();
+  db.firstRow = {
+    id: "task-1", title: "Review", description: "Review source evidence", role: "reviewer",
+    assigned_agent_id: null, status: "queued", dependencies_json: "[]",
+    idempotency_key: "request-1",
+    request_hash: "PLACEHOLDER",
+    created_at: 10, updated_at: 10
+  };
+  const input = {
+    id: "task-new", title: "Review", description: "Review source evidence", role: "reviewer",
+    dependencies: [], idempotencyKey: "request-1"
+  };
+  const store = new D1AgentTaskStore(db as unknown as D1Database);
+  const hashBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({
+    title: "Review", description: "Review source evidence", role: "reviewer",
+    assignedAgentId: null, dependencies: []
+  })));
+  db.firstRow.request_hash = [...new Uint8Array(hashBytes)].map((part) => part.toString(16).padStart(2, "0")).join("");
+  const existing = await store.enqueueTask("owner-a", input);
+  assert.equal(existing.created, false);
+  assert.equal(existing.task.id, "task-1");
+  await assert.rejects(() => store.enqueueTask("owner-a", { ...input, title: "Different" }), /different task payload/);
+});
+
+test("listTasks filters by authenticated owner", async () => {
+  const db = new FakeD1();
+  db.rows = [{
+    id: "task-1", title: "Review", description: "Review", role: "reviewer",
+    assigned_agent_id: null, status: "queued", dependencies_json: "[]",
+    idempotency_key: "request-1", created_at: 10, updated_at: 10
+  }];
+  const rows = await new D1AgentTaskStore(db as unknown as D1Database).listTasks("owner-a");
+  assert.equal(rows.length, 1);
+  assert.match(db.calls[0].sql, /owner_id = \?/);
+  assert.equal(db.calls[0].values[0], "owner-a");
+});
