@@ -79,6 +79,7 @@ function createServer() {
           "Evidence coverage and traceability review",
           "Design quality review gate against a fixed rubric",
           "Research brief review for supplied sources, freshness metadata, and citation integrity",
+          "Deterministic quote traceability checks against caller-supplied retrieved source text",
           "Live web search through Firecrawl plus scholarly/reference discovery through Crossref and Wikipedia",
           "Owner-scoped persistent memory MCP tools backed by the production D1 repository",
           "Deterministic agent task decomposition, dependency waves, and write-ownership conflict checks",
@@ -96,7 +97,7 @@ function createServer() {
           "One-time browser-bound human approval links for high/critical workflows"
         ],
         not_operational_yet: [
-          "Independent full-text claim verification and publisher authentication",
+          "Semantic claim entailment verification and publisher authentication",
           "External tool execution",
           "Live agent-to-agent dispatch and remote execution",
           "POSTLAIN Office integration"
@@ -104,7 +105,7 @@ function createServer() {
         security_posture:
           "Memory operations derive the owner identity from the verified OAuth authorization props. The owner id is never accepted from tool input. Memory rows are owner-scoped; restricted memories are excluded from recall unless explicitly requested.",
         principle:
-          "A plan or Harness review is not authorization to execute. Research review validates supplied metadata and citation structure; it does not authenticate publishers or independently verify source contents."
+          "A plan or Harness review is not authorization to execute. Research review validates supplied metadata and citation structure. Quote traceability can match supplied quotations against supplied source text, but does not establish semantic entailment or authenticate publishers."
       };
       return {
         content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
