@@ -7,7 +7,7 @@ POSTLAIN Plugin is the canonical remote MCP gateway for ChatGPT, Gemini, Antigra
 ## Product boundaries
 
 - **POSTLAIN Plugin** is the canonical provider-neutral remote MCP gateway in this repository.
-- **POSTLAIN MCP** is the separate Gemini-facing system.
+- **POSTLAIN MCP** is the legacy Gemini-facing endpoint retained as a fallback until the new gateway is verified in Gemini mobile.
 - **POSTLAIN Office** owns cross-platform agent collaboration, remote agent authentication, dispatch, broker policy, and execution receipts. Those systems are outside this repository's scope.
 - Plugin must remain useful independently of Office.
 
@@ -50,7 +50,7 @@ The queue does not dispatch or execute tasks. Cross-platform agent authenticatio
 - Worker: `postlain-plugin`
 - MCP endpoint: `https://postlain-plugin.postlain-music.workers.dev/mcp`
 - Transport: MCP Streamable HTTP.
-- Authentication: OAuth 2.1 with PKCE and server-issued personal owner props. All tools require `mcp:read`; state-changing tools additionally require `mcp:write` through per-tool OAuth scope challenges.
+- Authentication: OAuth 2.1 with PKCE, independent provider client registrations/grants, and server-issued personal owner props. All tools require `mcp:read`; state-changing tools additionally require `mcp:write` through per-tool OAuth scope challenges.
 - Storage: dedicated D1 database for Plugin memory, agent/task records, and audit events; dedicated KV namespace for OAuth state.
 - Research: Firecrawl API key held as a Cloudflare Worker secret.
 

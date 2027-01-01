@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "POSTLAIN Plugin remote MCP server for ChatGPT",
+  "description": "POSTLAIN Plugin provider-neutral remote MCP gateway for AI clients",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/**/*.test.ts",
