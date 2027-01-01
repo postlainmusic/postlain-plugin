@@ -785,6 +785,24 @@ assert.equal(fetchedPayload.failures, 0, "research_fetch did not retrieve the st
 assert.equal(fetchedPayload.fetched?.[0]?.status, "fetched");
 assert.ok(fetchedPayload.fetched[0].content?.length > 100, "research_fetch returned no useful source text");
 assert.ok(/^[a-f0-9]{64}$/.test(fetchedPayload.fetched[0].source?.contentHash || ""), "research_fetch omitted the source content hash");
+const fetchedSource = fetchedPayload.fetched[0];
+const traceQuote = fetchedSource.content.slice(0, Math.min(100, fetchedSource.content.length)).trim();
+const fetchedQuoteTrace = await rpc("tools/call", {
+  name: "postlain_research_quote_trace",
+  arguments: {
+    sources: [{ id: fetchedSource.source.id, content: fetchedSource.content }],
+    claims: [{
+      id: "fetched-source-trace-e2e",
+      statement: "A quotation can be traced to independently retrieved source text.",
+      kind: "observed_fact",
+      citationIds: [fetchedSource.source.id],
+      evidenceQuotes: [{ sourceId: fetchedSource.source.id, quote: traceQuote }]
+    }]
+  }
+}, 42);
+assert.notEqual(fetchedQuoteTrace.isError, true, "quote trace against fetched source returned isError");
+const fetchedQuoteTracePayload = JSON.parse(fetchedQuoteTrace.content.find((item) => item.type === "text")?.text || "{}");
+assert.equal(fetchedQuoteTracePayload.results?.[0]?.status, "quote_found", "retrieved source text was not traceable");
 
 const externalWorkflowCreated = await rpc("tools/call", {
   name: "postlain_workflow_create",
