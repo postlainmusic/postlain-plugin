@@ -1,77 +1,67 @@
-# POSTLAIN Plugin Production Deployment Plan
+# POSTLAIN Plugin Production Deployment
 
-Status: Production Memory is deployed and verified. The production Worker has the D1 binding, the schema migrations are applied, and authenticated OAuth/MCP end-to-end testing has completed the remember → recall → forget round trip.
+Status: The consolidated gateway is deployed on the canonical custom domain. The current main-branch pipeline applies the complete D1 migration set, deploys the Worker, and runs authenticated OAuth/MCP E2E including research retrieval and approved workflow execution.
 
 ## Production target
 
 - Worker: `postlain-plugin`
 - MCP endpoint: `https://mcp.postlain.com/mcp`
 - Health endpoint: `https://mcp.postlain.com/health`
-- Transport: MCP Streamable HTTP at `/mcp`.
-- Repository: `postlainmusic/postlain-plugin`, `main` only.
+- Transport: MCP Streamable HTTP.
+- Repository: `postlainmusic/postlain-plugin`, branch `main` only.
 
-## Deployed resources
+## Production resources
 
-| Resource | Production state | Purpose |
+| Resource | Binding | Purpose |
 | --- | --- | --- |
-| Worker `postlain-plugin` | Deployed; latest verified release includes Memory MCP tools | MCP endpoint |
-| D1 `postlain-plugin` | Bound as `MEMORY_DB`; schema migrations applied | Private owner-scoped Memory and Plugin records |
-| KV `POSTLAIN_PLUGIN_OAUTH_KV` | Bound as `OAUTH_KV` | OAuth Provider token, client and authorization state |
+| Worker `postlain-plugin` | Cloudflare Worker | Canonical MCP gateway |
+| D1 `postlain-plugin` | `MEMORY_DB` | Owner memory, agent/task, workflow, approval, execution and audit records |
+| KV `POSTLAIN_PLUGIN_OAUTH_KV` | `OAUTH_KV` | OAuth state and idempotency records |
+| Firecrawl API key | `FIRECRAWL_API_KEY` secret | Research discovery and source retrieval |
+| GitHub API token | `GITHUB_TOKEN` secret | Token-authorized GitHub operations |
+| Cloudflare API token | `CF_API_TOKEN` secret | Token-authorized Cloudflare operations |
 
-No existing POSTLAIN ID, Finance, MCP, Launcher, or website resource was changed.
+Secret values are never read from the Worker or exposed in source, logs, or tool results. Actual platform access is bounded by the permissions of the configured tokens.
 
 ## Personal OAuth authentication
 
-- No Google OAuth or POSTLAIN ID database dependency.
-- ChatGPT connects through OAuth 2.1, including PKCE and token lifecycle handled by Cloudflare Workers OAuth Provider.
-- The authorization page uses one-click consent protected by one-time state and browser-bound CSRF protections.
-- The personal deployment uses the server-defined owner principal `postlain-owner`.
-- Memory tools derive owner identity from verified OAuth props. The caller cannot choose an owner ID or read another principal's records.
-- No separate owner-verification ceremony is required.
+- OAuth 2.1 authorization code flow with PKCE.
+- Separate provider client registrations and grants.
+- CIMD support configured with DCR compatibility fallback.
+- Server-defined personal owner principal `postlain-owner`.
+- Memory and workflow ownership derived from verified OAuth props.
+- `mcp:read` required for all tools; state-changing tools require `mcp:write`.
 
-## Data handling
+## Applied schema
 
-- Memory rows are partitioned by the server-derived principal.
-- Owner-scope memory IDs are forced to that principal.
-- Supported scopes: owner, project, task, agent, session.
-- Memory records retain provenance, confidence, sensitivity, expiry, supersession, and actor metadata.
-- Restricted memories are excluded from recall by default.
-- Memory deletion physically removes content and retains only a content-free audit event.
-- The production E2E test created a temporary memory, recalled it, physically deleted it, and verified it was absent from subsequent recall. The audit event remains without the memory content.
-
-## Applied migrations
-
-- `0001_plugin_core.sql`
-- `0002_memory_actor_and_deletion.sql`
-- `0002_owner_auth_attempts.sql`
-- `0003_memory_scope_vocabulary.sql`
-
-The final migration rebuilds the legacy Memory table with the current scope vocabulary and maps any legacy `user` scope to `owner`, preserving existing rows and recreating the relevant indexes.
+The deployment workflow applies all migrations in `migrations/` in order, including owner-scoped memory, agent/task registry, workflow event idempotency, one-time approval links, action execution, and external workflow action types. New schema changes must be forward migrations. Worker rollback does not roll back D1 schema changes.
 
 ## Production verification
 
-The production GitHub Actions run completed successfully:
-- Dependency audit: zero vulnerabilities.
-- Cloudflare build and binding type generation: pass.
-- TypeScript typecheck and unit tests: pass.
-- D1 migration application: pass.
-- Worker deployment and public endpoint smoke tests: pass.
-- OAuth E2E: dynamic client registration, browser-bound one-time owner consent with PKCE, authorization-code exchange, access/refresh tokens.
-- MCP E2E: initialize, tools/list, all five foundation tools called.
-- Memory E2E: remember → recall → forget, followed by recall confirming the deleted record is absent.
+Main-branch GitHub Actions performs:
+1. Dependency vulnerability inventory and high-severity audit threshold.
+2. Cloudflare build and binding type generation.
+3. TypeScript typecheck and unit tests.
+4. D1 migration application.
+5. Production Worker deployment.
+6. Canonical-domain authorization and unauthenticated MCP smoke checks.
+7. OAuth discovery, DCR, PKCE, token exchange, and read-only/write-scope enforcement.
+8. MCP initialization, exact tool inventory, and authenticated tool calls.
+9. Firecrawl search and independent source fetch.
+10. Memory remember/recall/forget and agent/task lifecycle cleanup.
+11. Persistent workflow lifecycle, high-risk one-time approval, action execution receipts, retry/replay idempotency, and a token-authorized GitHub API read action.
 
 ## Rollback and recovery
 
+- The old `postlain-mcp` Worker remains deployed as a rollback source and does not own `mcp.postlain.com`.
 - Worker code rollback does not roll back D1 schema changes.
-- Preserve the D1 migration history and use a forward migration for future schema changes.
-- If an OAuth or MCP smoke test fails after a deployment, inspect the CI logs and Cloudflare deployment version before changing endpoint availability.
-- Do not remove Memory tools or bindings without checking whether the current ChatGPT connection depends on them.
+- Preserve migration history; use forward migrations for schema changes.
+- If a deployment or protocol check fails, inspect the exact GitHub Actions job and deployed Worker version before changing domain routing.
+- Do not remove the old Worker until actual provider-client migration has been verified.
 
-## Future work
+## Remaining deployment work
 
-Not part of the completed Memory deployment:
-- External research provider integration.
-- External tool execution.
-- Agent-to-agent orchestration.
-- POSTLAIN Office integration.
-- Reproducible Plugin benchmark and score gate.
+- Verify OAuth and MCP behavior in actual ChatGPT, Gemini, Claude, and Antigravity clients.
+- Verify CIMD behavior in each provider that supports it.
+- Retire the old Worker only after the relevant provider migration and rollback window are complete.
+- Complete semantic evidence verification, additional safe action adapters, and the independently graded benchmark before declaring the product release-ready.
