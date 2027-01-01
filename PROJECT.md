@@ -10,7 +10,7 @@ Build POSTLAIN Plugin as a dependable ChatGPT-facing capability layer with real 
 - Branch: `main` only. No feature branches.
 - Runtime: Cloudflare Worker with OAuth-protected MCP Streamable HTTP.
 - Storage: dedicated Cloudflare D1 and OAuth KV resources.
-- POSTLAIN MCP remains the Gemini-facing system.
+- The legacy `postlain-mcp` Worker is being consolidated into this gateway. Its custom domain remains on the old Worker until platform credentials are provisioned and Gemini mobile passes end-to-end verification.
 - POSTLAIN Office is a separate project. Cross-platform agent authentication, scheduler, broker, dispatch, and receipts are excluded from Plugin implementation.
 - No unrelated repository or production resource changes.
 
@@ -46,7 +46,7 @@ Build POSTLAIN Plugin as a dependable ChatGPT-facing capability layer with real 
 - Orchestration planner detects missing dependencies, duplicate IDs, and overlapping write ownership.
 - Limitation: registry records do not authenticate remote agents; queue records do not dispatch or execute work.
 
-## Production verification
+## Platform administration consolidation\n\nThe six legacy Gemini Worker tools have been ported into this repository: `gh_api`, `cf_api`, `repo_commit_batch`, `ci_runs_summary`, `pages_deploy_audit`, and `r2_manifest_check`. They use the shared OAuth scopes, enforce repository/account boundaries, restrict repository commits to `main`, and fail closed for mutations. Cloudflare does not expose existing Worker secret values for migration. New `GITHUB_TOKEN` and `CF_API_TOKEN` secrets must be provisioned on `postlain-plugin`; the legacy Worker and `mcp.postlain.com` must remain available until that prerequisite and Gemini mobile verification are complete.\n\n## Production verification
 
 The main-branch CI pipeline runs:
 1. Dependency vulnerability inventory and high-severity audit threshold.
