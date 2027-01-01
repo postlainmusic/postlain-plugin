@@ -63,7 +63,7 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       "<button class='secondary' type='submit' name='decision' value='deny'>Cancel</button></form>" +
       "<small>This approval is tied to this browser and can only be used once.</small>";
 
-    const headers = partitionConsentCookies(consent.headers);
+    const headers = new Headers(consent.headers);
     return page("Connect POSTLAIN Plugin", body, 200, headers);
   } catch (error) {
     const redirectTo = (error as { redirectTo?: string }).redirectTo;
