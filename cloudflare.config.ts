@@ -13,7 +13,7 @@ export default defineConfig({
       traces: { enabled: true }
     },
     env: {
-      MCP_RESOURCE: bindings.text("https://postlain-plugin.postlain-music.workers.dev/mcp"),
+      MCP_RESOURCE: bindings.text("https://mcp.postlain.com/mcp"),
       CF_ACCOUNT_ID: bindings.text("5da953b3d1c0e1c733cf2285f8e7ab39"),
       GITHUB_OWNER: bindings.text("postlainmusic"),
       ALLOWED_REPOS: bindings.text("postlain-plugin,postlain_official_website,postlain-finance,postlain-office,postlain-mcp"),
