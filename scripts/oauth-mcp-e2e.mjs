@@ -254,7 +254,7 @@ const research = await rpc("tools/call", {
   arguments: { query: "POSTLAIN Plugin Cloudflare Worker", providers: ["firecrawl"], limitPerProvider: 2 }
 }, 9);
 assert.ok(research && Array.isArray(research.content), "research_search: missing MCP content");
-assert.notEqual(research.isError, true, "research_search returned isError");
+assert.notEqual(research.isError, true, "research_search returned isError: " + JSON.stringify(research.content));
 const researchPayload = JSON.parse(research.content.find((item) => item.type === "text")?.text || "{}");
 assert.equal(researchPayload.query, "POSTLAIN Plugin Cloudflare Worker");
 const firecrawl = researchPayload.providers?.find((provider) => provider.provider === "firecrawl");
