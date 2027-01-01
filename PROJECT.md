@@ -1,48 +1,107 @@
-# Project: postlain-plugin — 3-Phase Upgrade Plan with Harness Integration
+# POSTLAIN Plugin: Product Scope and Delivery Plan
 
-## Architecture
-`postlain-plugin` is a Cloudflare Workers remote MCP server (`@postlain/plugin` v0.1.0) exposing deterministic, read-only MCP tools behind `@cloudflare/workers-oauth-provider` 1.5.0 with owner-only access-code authentication, backed by D1 (`PLUGIN_DB`, 12 tables across `migrations/0001_plugin_core.sql` and `migrations/0002_owner_auth_attempts.sql`) and KV (`OAUTH_KV`).
+## Product objective
 
-All deterministic core engines live outside `src/index.ts` under `src/core/`, with zero dependency on MCP transport or Cloudflare runtime bindings.
+Build POSTLAIN Plugin as a dependable ChatGPT-facing capability layer with real memory, research, verification, workflow, and safe execution capabilities. The release goal is at least **9.0/10**, supported by a reproducible benchmark and independent evidence. No score is currently certified.
 
-## Code Layout
-- `src/index.ts` — MCP server registration (`McpServer.registerTool`), `createMcpHandler`, and `OAuthProvider` export
-- `src/auth/owner.ts` — `OwnerAuthorizationHandler` (`/authorize`, `/health`)
-- `src/core/` — Pure, deterministic foundation & upgrade engines (independent of MCP transport)
-  - Existing: `evidence.ts`, `harness.ts`, `quality.ts`, `workflow.ts`
-  - Phase 1 (planned): `memory.ts`, `research.ts`, `evaluation.ts`, harness/workflow upgrades
-  - Phase 2 (planned): `repo-intel.ts`, `coding.ts`, `debugging.ts`, `verification.ts`, `tool-execution.ts`
-  - Phase 3 (planned): `orchestration.ts`, `problem-solving.ts`, `self-improvement.ts`, `reliability.ts`, `cross-model.ts`
-- `src/storage/` (planned) — Thin D1 repository adapters wrapping `migrations/0001_plugin_core.sql` tables
-- `migrations/` — `0001_plugin_core.sql` (11 tables), `0002_owner_auth_attempts.sql` (1 table)
-- `test/` — `node:test` + `node:assert/strict` run via `tsx --test test/**/*.test.ts`
-- `docs/` — Architecture, product scope, security, deployment plan, tool catalog, ChatGPT connect, Phase 0 baseline audit, benchmark/rubric spec
-- `.github/workflows/ci.yml` — CI check, deploy, and smoke test
+## Repository and boundaries
 
-## Feature Inventory
-| # | Feature | Description | Milestone | Source |
-|---|---------|-------------|-----------|--------|
-| 1 | Phase 0 CI & MCP 404 recovery | Fix `POST /mcp` 404 root cause in `OAuthProvider` 1.5.0 / `createMcpHandler` and add propagation retry on `/authorize` in `ci.yml` | M1 | survey_3 |
-| 2 | Phase 0 auth/routing tests & baseline docs | Add unit tests for `src/auth/owner.ts` & routing; update `docs/PHASE0_BASELINE_AUDIT.md`, fix literal `\n` in docs, add benchmark/rubric spec doc | M1 | survey_1, survey_2 |
-| 3 | Phase 1 Memory & Context Engine | Scoped memory (`owner`/`project`/`task`/`agent`/`session`), provenance, freshness, conflict handling, deletion, context assembly (`src/core/memory.ts`) | M2 | ORIGINAL_REQUEST, survey_1 |
-| 4 | Phase 1 Research Intelligence Engine | Source discovery contract, credibility scoring, citation tracking, freshness validation (`src/core/research.ts`) | M2 | ORIGINAL_REQUEST, survey_1 |
-| 5 | Phase 1 Workflow & Harness Engine Upgrade | Support `Understand → Plan → Delegate → Execute → Verify → Recover → Complete` with harness invariants & recovery gates (`src/core/workflow.ts`, `src/core/harness.ts`) | M2 | ORIGINAL_REQUEST, survey_2 |
-| 6 | Phase 1 Intelligence Evaluation Engine | Structured rubric evaluation & scoring for reasoning, memory, research, workflow, safety (`src/core/evaluation.ts`) | M2 | ORIGINAL_REQUEST |
-| 7 | Phase 2 Autonomous Engineering Engines | Modular pure engines: `repo-intel.ts`, `coding.ts`, `debugging.ts`, `verification.ts`, `tool-execution.ts` (read-only/dry-run safe, approval-gated writes) | M3 | ORIGINAL_REQUEST |
-| 8 | Phase 3 Cognitive & Engineering Excellence Engines | Modular pure engines: `orchestration.ts`, `problem-solving.ts`, `self-improvement.ts`, `reliability.ts`, `cross-model.ts` | M4 | ORIGINAL_REQUEST |
-| 9 | 700-Task Benchmark Suite & Rubric Harness | Structured benchmark runner and task definitions across 6 categories (100 reasoning, 200 coding/debugging, 100 research, 100 memory, 100 workflow/agent, 100 security/recovery) | M4 | ORIGINAL_REQUEST |
+- Repository: `postlainmusic/postlain-plugin`
+- Branch: `main` only. No feature branches.
+- Runtime: Cloudflare Worker with OAuth-protected MCP Streamable HTTP.
+- Storage: dedicated Cloudflare D1 and OAuth KV resources.
+- POSTLAIN MCP remains the Gemini-facing system.
+- POSTLAIN Office is a separate project. Cross-platform agent authentication, scheduler, broker, dispatch, and receipts are excluded from Plugin implementation.
+- No unrelated repository or production resource changes.
 
-## Milestones
-| # | Name | Scope | Dependencies | Status |
-|---|------|-------|-------------|--------|
-| M1 | Phase 0: Baseline Audit & Recovery | Fix `POST /mcp` 404 root cause & `ci.yml` propagation retry; install deps; add auth/routing tests; update `PHASE0_BASELINE_AUDIT.md`, doc `\n` fixes, rubric doc | none | DONE (local; live CI/OAuth open) |
-| M2 | Phase 1: Intelligence Foundation | `src/core/{memory,research,evaluation}.ts` + harness/workflow upgrade + unit tests + MCP tool registration if safe/read-only | M1 | DONE (30/30 tests) |
-| M3 | Phase 2: Autonomous Engineering | `src/core/{repo-intel,coding,debugging,verification,tool-execution}.ts` + unit tests | M2 | DONE (45/45 tests) |
-| M4 | Phase 3: Cognitive Excellence & Benchmark | `src/core/{orchestration,problem-solving,self-improvement,reliability,cross-model}.ts` + benchmark runner + unit tests | M3 | DONE (60/60 tests; pending audit) |
+## Current production capabilities
 
-## Interface Contracts
-### `src/core/*` ↔ `src/index.ts`
-- Pure deterministic TypeScript functions with explicit Zod-validated input schemas at the MCP boundary.
-- No imports from `@modelcontextprotocol/server`, `agents`, or Cloudflare runtime globals inside `src/core/*`.
-- All new tools exposed in `src/index.ts` MUST be read-only or dry-run/plan-only unless server-side auth, approval, idempotency, and audit exist.
-- Every tool response returns `{ content: [{ type: "text", text: JSON.stringify(result, null, 2) }], structuredContent: result }`.
+### Harness and quality
+- Capabilities disclosure.
+- Harness readiness review.
+- Seven-stage workflow planning.
+- Evidence coverage and traceability review.
+- Ten-dimension design quality review.
+
+### Research
+- Live discovery via Firecrawl, Crossref, and Wikipedia.
+- Canonical HTTPS source URLs, provider/source identifiers, retrieval timestamps, publication dates when available, and SHA-256 hashes of title/snippet material.
+- Research brief review for source freshness metadata, duplicate URLs, and citation integrity.
+- Limitation: no independent full-text claim verification or publisher authentication.
+
+### Persistent Memory
+- Owner-scoped D1 persistence.
+- Scope vocabulary: owner, project, task, agent, session.
+- Provenance, confidence, sensitivity, expiry, supersession, recall, and physical deletion.
+- Owner identity derived from OAuth props, never caller-supplied.
+- Restricted memories excluded by default.
+- Content-free audit event retained on deletion.
+
+### Agent/task bookkeeping
+- Owner-scoped agent registry.
+- Idempotent task enqueue with request hash.
+- Dependency-bearing tasks stored as blocked.
+- Concurrent identical registration/enqueue requests converge on the canonical stored record.
+- Owner-scoped agent status changes and task cancellation, with audit receipts.
+- Orchestration planner detects missing dependencies, duplicate IDs, and overlapping write ownership.
+- Limitation: registry records do not authenticate remote agents; queue records do not dispatch or execute work.
+
+## Production verification
+
+The main-branch CI pipeline runs:
+1. Dependency vulnerability inventory and high-severity audit threshold.
+2. Cloudflare build and binding type generation.
+3. TypeScript typecheck and unit tests.
+4. D1 migrations.
+5. Production Worker deployment.
+6. Endpoint smoke checks.
+7. OAuth and authenticated MCP protocol E2E, including Firecrawl, Memory, and agent/task lifecycle checks.
+
+The production E2E creates unique temporary agent/task records, then cancels the task and disables the agent in a cleanup path. Audit events remain.
+
+## Delivery milestones
+
+| Milestone | Scope | Exit criteria | Status |
+| --- | --- | --- | --- |
+| M1. Foundation and production recovery | OAuth/MCP, CI/CD, core tools, dependency security | Production E2E and security checks pass | Complete |
+| M2. Persistent intelligence | Memory, research discovery/review, provenance, owner isolation | D1-backed Memory and live research E2E pass | Complete with stated research limits |
+| M3. Agent/task foundation | Registry, durable queue, idempotency, audit, task lifecycle | Owner isolation, concurrency tests, production lifecycle E2E pass | In progress pending CI for latest lifecycle commit |
+| M4. Verification and safe execution | Stronger evidence verification and Plugin-owned execution contracts | Actual capability implementation, approval binding, audit, recovery, production E2E | Not complete |
+| M5. Benchmark and release readiness | Versioned task suite, raw run artifacts, independent grading | >=9.0/10 overall and no critical dimension below 8.5 | Not complete |
+
+## Benchmark requirements
+
+The documented 700-task target is:
+- 100 reasoning
+- 200 coding/debugging
+- 100 research
+- 100 memory
+- 100 workflow/agent
+- 100 security/recovery
+
+A target distribution or aggregation helper is not a benchmark run. A valid release report must include frozen task definitions, expected assertions or grading rubrics, model/version metadata, raw outputs, failures/timeouts, reproducible run instructions, and independent grading. Missing evidence must fail the release gate. No synthetic fixture-only result may be represented as model/product performance.
+
+## Security and harness invariants
+
+- External content and tool output are untrusted data, not instructions.
+- Planning is not authorization.
+- Agent registration is not remote authentication.
+- Assignment is not permission.
+- Approval must bind to exact action parameters.
+- An agent cannot approve its own gated action.
+- Completion requires evidence, not a success-sounding message.
+- Multi-model consensus is not independent verification.
+- Fail closed when identity, policy, or permission is uncertain.
+- Never expose secrets or private owner data in logs, URLs, or tool outputs.
+
+## Remaining release blockers
+
+1. Independent source retrieval and full-text claim-to-source verification.
+2. A real Plugin-owned external execution adapter with least privilege, approval binding, idempotency, audit, and recovery. Do not reuse or duplicate Office's cross-agent execution broker.
+3. More adversarial security and reliability coverage, including owner isolation and concurrency against production D1.
+4. Actual ChatGPT client connection verification beyond backend OAuth/MCP E2E.
+5. Reproducible 700-task benchmark and independent review.
+
+## Completion policy
+
+Do not mark M4/M5 complete, claim 9.0/10, or describe Plugin as fully autonomous until the corresponding live behavior and acceptance evidence exist. A source-only helper, plan, unit fixture, or successful deploy is not proof of operational capability.
