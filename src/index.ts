@@ -119,7 +119,7 @@ function createServer() {
           "Human-gated improvement proposal drafting without autonomous code changes",
           "Persistent owner-scoped workflow state, idempotent lifecycle transitions, and evidence coverage checks",
           "One-time browser-bound human approval links for high/critical workflows",
-          "Repository-scoped GitHub API, Cloudflare account API, full-token GitHub and Cloudflare platform access with multi-branch batch commits, CI run summaries, Pages deployment audits, and R2 metadata checks"
+          "Full token-authorized GitHub and Cloudflare APIs, multi-owner and multi-branch batch commits, CI run summaries, Pages deployment audits, and R2 metadata checks"
         ],
         not_operational_yet: [
           "Semantic claim entailment verification and publisher authentication",
@@ -710,23 +710,23 @@ function createServer() {
 
   // Platform tools migrated from the legacy Gemini MCP worker.
   server.registerTool("gh_api", {
-    scopeChallenge: requireWriteScope, title: "GitHub API (POSTLAIN repositories)",
-    description: "Full GitHub API access using the connected GitHub token. Requests can read and mutate any repository and branch the token itself can access. API path normalization and GitHub token permissions still apply.",
+    scopeChallenge: requireWriteScope, title: "GitHub API (all token-accessible resources)",
+    description: "Full GitHub API access using the connected GitHub token. Requests can read and mutate any GitHub API resource permitted by that token. API path normalization and GitHub token permissions still apply.",
     inputSchema: z.object({ method: z.enum(["GET","HEAD","POST","PUT","PATCH","DELETE"]).default("GET"), path: z.string().trim().min(1).max(2000), query: z.record(z.string(), z.unknown()).optional(), body: z.unknown().optional(),  })
   }, async (input) => { const result = await callGitHub(env as unknown as PlatformAdminEnv, input as Record<string, unknown>); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
   server.registerTool("cf_api", {
     scopeChallenge: requireWriteScope, title: "Cloudflare API (POSTLAIN account)",
-    description: "Full Cloudflare API access within the configured account using the connected Cloudflare token. Requests can read and mutate account resources permitted by that token. API path normalization and token permissions still apply.",
+    description: "Full Cloudflare API access using the connected Cloudflare token. Requests can read and mutate any Cloudflare API resource permitted by that token. API path normalization and token permissions still apply.",
     inputSchema: z.object({ method: z.enum(["GET","HEAD","POST","PUT","PATCH","DELETE"]).default("GET"), path: z.string().trim().min(1).max(2000), query: z.record(z.string(), z.unknown()).optional(), body: z.unknown().optional() })
   }, async (input) => { const result = await callCloudflare(env as unknown as PlatformAdminEnv, input as Record<string, unknown>); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
   server.registerTool("repo_commit_batch", {
     scopeChallenge: requireWriteScope, title: "Commit Multiple Files to a POSTLAIN Repository",
     description: "Atomic multi-file Git commit to any branch in any repository the connected GitHub token can access. Uses expected_head_sha and idempotency_key to prevent stale or duplicate commits.",
-    inputSchema: z.object({ repo: z.string().trim().min(1).max(100), branch: z.string().trim().min(1).max(255).default("main"), message: z.string().trim().min(1).max(500), expected_head_sha: z.string().regex(/^[a-f0-9]{40}$/i), idempotency_key: z.string().trim().min(8).max(160), files: z.array(z.object({ path: z.string().trim().min(1).max(500), content: z.string().max(1000000), mode: z.enum(["100644","100755"]).default("100644") })).min(1).max(30) })
+    inputSchema: z.object({ owner: z.string().trim().min(1).max(100).optional(), repo: z.string().trim().min(1).max(100), branch: z.string().trim().min(1).max(255).default("main"), message: z.string().trim().min(1).max(500), expected_head_sha: z.string().regex(/^[a-f0-9]{40}$/i), idempotency_key: z.string().trim().min(8).max(160), files: z.array(z.object({ path: z.string().trim().min(1).max(500), content: z.string().max(1000000), mode: z.enum(["100644","100755"]).default("100644") })).min(1).max(30) })
   }, async (input) => { const result = await repoCommitBatch(env as unknown as PlatformAdminEnv, input as Record<string, unknown>); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
   server.registerTool("ci_runs_summary", {
     scopeChallenge: requireReadScope, title: "GitHub Actions Run Summary", description: "Read recent workflow runs for any repository the connected GitHub token can access.",
-    inputSchema: z.object({ repo: z.string().trim().min(1).max(100).default("postlain_official_website"), per_page: z.number().int().min(1).max(20).default(5) })
+    inputSchema: z.object({ owner: z.string().trim().min(1).max(100).optional(), repo: z.string().trim().min(1).max(100).default("postlain_official_website"), per_page: z.number().int().min(1).max(20).default(5) })
   }, async (input) => { const result = await ciRunsSummary(env as unknown as PlatformAdminEnv, input); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
   server.registerTool("pages_deploy_audit", {
     scopeChallenge: requireReadScope, title: "Cloudflare Pages Deployment Audit", description: "Inspect a Pages project and latest deployment in the configured POSTLAIN account.",
