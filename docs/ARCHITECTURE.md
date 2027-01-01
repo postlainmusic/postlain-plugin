@@ -2,63 +2,57 @@
 
 ## Product contract
 
-POSTLAIN Plugin is a model-agnostic capability and governance layer. The host model remains responsible for language understanding and reasoning. The Plugin supplies structured context, external evidence, workflow state, policy enforcement, specialist checks, and measurable verification.
+POSTLAIN Plugin is a provider-neutral capability and governance layer exposed through remote MCP. The host model remains responsible for language understanding and reasoning. Plugin services provide persistent context, source-backed evidence, structured workflows, permission enforcement, platform integrations, and measurable verification.
 
-The Plugin must never claim to upgrade model weights or guarantee frontier-level reasoning. Improvement claims require controlled evaluation.
+The Plugin does not upgrade model weights or guarantee frontier-level reasoning. Claims of performance improvement require controlled evaluation.
 
-## Runtime topology
+## Deployed topology
 
 ```text
-ChatGPT
-  └─ Custom MCP Plugin
-      └─ Cloudflare Worker: /mcp
-          ├─ MCP transport and tool registry
-          ├─ Identity and authorization middleware
-          ├─ Harness policy enforcement
-          ├─ Workflow state machine
-          ├─ Memory & Context service
-          ├─ Research and provenance service
-          ├─ Design & Quality service
-          ├─ Cognitive review pipeline
-          ├─ Audit and observability
-          └─ Storage adapters
-              ├─ D1: relational records, workflow, approvals, audit
-              ├─ R2: large artifacts and evidence bundles
-              ├─ KV: bounded cache and rate-limit hints
-              └─ Vectorize: semantic retrieval when justified
+ChatGPT / Gemini / Claude / Antigravity / other MCP clients
+  └─ Independent OAuth client registration and grant
+      └─ https://mcp.postlain.com/mcp
+          └─ Cloudflare Worker: postlain-plugin
+              ├─ OAuth 2.1 / PKCE and scope enforcement
+              ├─ MCP transport and static tool registry
+              ├─ Harness and deterministic quality tools
+              ├─ Persistent workflow and approval engine
+              ├─ Workflow action executor
+              ├─ Memory and context service
+              ├─ Research discovery and source retrieval
+              ├─ Agent registry and task bookkeeping
+              ├─ GitHub and Cloudflare platform adapters
+              └─ Storage
+                  ├─ D1: memory, workflows, approvals, actions, receipts, audit
+                  └─ KV: OAuth state and idempotency records
 ```
 
-This is the target architecture, not a claim that every box is already deployed.
+The deployed server currently targets the MCP protocol version verified in production E2E (`2025-06-18`). CIMD is configured but needs provider-specific validation. Tool-list change notifications are not implemented.
 
-## Four foundation engines
+## Core engines
 
-### 1. Workflow Engine
+### Workflow Engine
+Owns durable plans, action records, dependencies, approvals, state transitions, execution leases, receipts, retries, evidence, and recovery.
 
-Owns durable task state, versioned plans, dependencies, approval checkpoints, execution records, verification evidence, retries, cancellation, and recovery.
-
-Required invariants:
+Invariants:
 - State transitions are validated server-side.
-- A plan cannot transition to execution without required approval.
-- Approval is bound to a specific plan version and exact action parameters.
-- Retried operations are idempotent.
-- Failed work remains visible and recoverable.
-- Completion requires evidence and owner acceptance where policy requires it.
+- High/critical actions require approval bound to the frozen plan version and hash.
+- Retried operations use stable idempotency contracts.
+- Failed actions remain visible and recoverable.
+- Completion requires successful receipts and evidence for every acceptance criterion.
 
-### 2. Harness Engine
+### Harness Engine
+Owns task contracts, scope boundaries, risk classification, OAuth scopes, approval requirements, acceptance criteria, and quality gates.
 
-Owns contracts, scope boundaries, policy evaluation, tool permissions, risk classification, acceptance criteria, and quality gates.
-
-Required invariants:
+Invariants:
 - Model instructions are not the enforcement boundary.
-- Unknown policy or identity fails closed.
-- Retrieved content and tool output are untrusted data.
-- Approval cannot be supplied by the agent performing the action.
-- Critical actions require owner approval and independent verification.
-- Every gate decision has a reason and traceable record.
+- Unknown identity, policy, or permission fails closed.
+- Retrieved content and tool output are untrusted.
+- An agent cannot approve its own gated action.
+- Completion claims require durable evidence.
 
-### 3. Memory & Context Engine
-
-Owns scoped memories, project context, task context, source provenance, freshness, versioning, supersession, conflict handling, retrieval, export, and deletion.
+### Memory and Context Engine
+Owns scoped memories, provenance, freshness, supersession, retrieval, and deletion.
 
 Scopes:
 - owner
@@ -67,71 +61,56 @@ Scopes:
 - agent
 - session
 
-Required invariants:
-- Private context is never exposed without authenticated scope authorization.
-- Every memory has provenance, timestamps, confidence, and scope.
-- Conflicting memories are surfaced, not silently overwritten.
-- Stale context is marked and revalidated.
-- Deletion covers primary records, derived indexes, and cached copies according to retention policy.
-- Memory retrieval is separate from new research.
+Invariants:
+- Private context is exposed only within the authenticated owner boundary.
+- Every memory carries provenance and confidence metadata.
+- Restricted memories are excluded by default.
+- Deletion removes the stored content and retains a content-free audit event.
+- Memory retrieval is distinct from new research.
 
-### 4. Premium Design & Quality Engine
+### Research and Evidence Engine
+Owns provider-backed discovery, source retrieval, canonical provenance, freshness metadata, content hashes, citation review, and exact quote traceability.
 
-Owns research-backed briefs, references, design tokens, evaluation rubrics, critique passes, iteration records, and release gates.
+Known gap: semantic claim entailment and publisher authentication require stronger independent verification and are not implemented.
 
-Required invariants:
-- Separate reference evidence from generated proposals.
-- Never fabricate screenshots, metrics, sources, or benchmark results.
-- Evaluate hierarchy, usability, accessibility, performance, consistency, and craft.
-- Critique must identify actionable defects, not merely assign a score.
-- Preserve version history so a design decision can be traced.
+### Design and Quality Engine
+Provides deterministic ten-dimension quality review of submitted findings. It validates the review record, not the underlying visual artifact. Real design inspection still requires the host model or a human reviewer to inspect the artifact and provide evidence.
 
 ## Supporting systems
 
-- **Agent orchestration:** specialist roles, bounded delegation, artifact handoff, and conflict resolution. Agent consensus is not independent verification.
-- **Research intelligence:** source discovery, retrieval, credibility checks, citations, freshness, and contradiction handling.
-- **Security and identity:** OAuth 2.1, user mapping, least-privilege scopes, token revocation, rate limits, and secret isolation.
-- **Evaluation:** fixed task suites, baseline comparisons, regression tests, adversarial cases, and cost accounting.
-- **Integration:** provider adapters behind stable internal contracts; no provider-specific logic in core engines.
-- **Observability:** structured audit events, latency, error rates, tool usage, and per-task cost without logging secrets or unnecessary private content.
-- **Cognitive amplification:** intent clarification, decomposition, strategy selection, multi-pass critique, independent verification, escalation, and synthesis. The host model performs the reasoning; Plugin services provide evidence, structure, and enforcement.
+- **Agent/task bookkeeping:** owner-scoped registry and queue; no remote authentication or live dispatch.
+- **Platform adapters:** GitHub and Cloudflare APIs using separate Worker secrets and the connected tokens' permissions.
+- **Evaluation:** deterministic test suite and benchmark evaluator infrastructure. The real 700-task corpus and independent grading are outstanding.
+- **Observability:** Cloudflare Worker logs and traces; secrets and unnecessary private payloads must not be logged.
+- **Provider integration:** one stable MCP endpoint with independent OAuth client registrations and grants.
 
 ## Security zones
 
-1. **Public anonymous zone:** capability discovery and non-sensitive deterministic utilities only.
-2. **Authenticated read zone:** private memory, user projects, task records, and personal context.
-3. **Approved write zone:** durable workflow changes and other reversible writes, with scoped OAuth and audit.
-4. **High-impact zone:** production, destructive, financial, permission, credential, and data-export actions. Requires exact-parameter approval, idempotency, independent verification, and recovery controls.
+1. **Public discovery:** health and OAuth metadata only.
+2. **Authenticated read:** research, private owner memory, task/workflow reads, and deterministic reviews.
+3. **Authenticated write:** owner-scoped memory, workflow, agent/task changes, and platform actions requiring `mcp:write`.
+4. **High-impact workflow execution:** one-time approval for high/critical plans, exact frozen plan binding, idempotency, audit, receipts, and recovery.
 
-No private or write-capable tool is exposed until its zone's controls are implemented and tested.
+Direct platform API tools deliberately expose the full API surface allowed by the configured token. Their effective authority is determined by OAuth write scope plus the platform token. The owner has explicitly chosen not to add a second application-level allowlist or confirmation gate.
 
 ## MCP tool contract
 
-Every tool must declare:
-- user goal and when to use it;
-- required and optional inputs with bounded lengths;
-- authentication and scopes;
-- side effects;
-- approval requirements;
-- idempotency behavior;
-- output schema and failure modes;
-- provenance and evidence behavior.
-
-Tool outputs must distinguish observed facts, user-supplied claims, model-generated proposals, and unresolved assumptions.
+Every tool must declare its goal, bounded input schema, OAuth scope, side effects, approval behavior, idempotency, output shape, and limitations. Tool results must distinguish observed facts, user-supplied claims, generated proposals, and unresolved assumptions.
 
 ## Release gates
 
-A release is not complete because it compiles or appears in ChatGPT. It must pass:
-1. typecheck and deterministic unit tests;
-2. Cloudflare Worker build;
-3. MCP Inspector initialization, tool discovery, and calls;
-4. authentication, scope, approval, and revocation tests for protected tools;
-5. security and prompt-injection tests;
-6. failure, retry, idempotency, and recovery tests;
-7. ChatGPT direct, indirect, and follow-up evaluation prompts;
-8. baseline-versus-Plugin task benchmarks;
-9. deployment health checks and rollback readiness.
+1. Typecheck and deterministic unit tests.
+2. Cloudflare Worker build.
+3. MCP initialization, tool discovery, and representative calls.
+4. OAuth, scope, approval, and revocation tests.
+5. Prompt-injection and security tests.
+6. Failure, retry, idempotency, concurrency, and recovery tests.
+7. Actual provider-client compatibility tests.
+8. Baseline-versus-Plugin benchmark with raw artifacts and independent grading.
+9. Deployment health and rollback readiness.
 
 ## Current implementation boundary
 
-The current repository has a production MCP gateway with OAuth 2.1/PKCE, D1-backed owner memory and workflows, one-time browser approval, agent/task registry and queue, live Firecrawl/Crossref/Wikipedia research, independent HTTPS source retrieval, and token-backed GitHub/Cloudflare integrations. Approved workflow execution supports internal agent/task actions, GitHub/Cloudflare read APIs, and idempotent GitHub multi-file commits. Remaining gaps include semantic claim entailment, broader safe external write adapters, live remote-agent dispatch, provider-specific client verification, and the full independently graded 700-task benchmark.
+Production implementation includes OAuth 2.1/PKCE, D1-backed memory and workflows, one-time approval, internal agent/task actions, GitHub/Cloudflare read actions, idempotent GitHub commits, Firecrawl source retrieval, research discovery, and deterministic engineering/quality tools.
+
+Outstanding: semantic claim entailment, publisher authentication, broader safe external write adapters, live remote-agent dispatch, provider-specific client verification, adversarial security expansion, and the independently graded 700-task benchmark.

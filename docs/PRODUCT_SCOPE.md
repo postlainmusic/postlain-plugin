@@ -2,70 +2,45 @@
 
 ## Mission
 
-Amplify the practical performance of AI assistants by supplying reliable workflows, harnesses, memory/context, research, quality systems, and integrations.
+Amplify the practical performance of AI assistants by supplying reliable memory/context, source-backed research, governed workflows, quality systems, platform integrations, and measurable verification.
 
-The Plugin must improve the process around a model. It cannot guarantee that a model gains reasoning ability it does not possess. Claims of improvement require controlled evaluation.
+The Plugin improves the process around a host model. It cannot change model weights or guarantee reasoning ability the model does not possess. Improvement claims require controlled evaluation.
 
 ## Four foundational engines
 
 ### Workflow Engine
-Turns objectives into bounded work with dependencies, stages, state transitions, approvals, verification, and recovery.
+Turns objectives into bounded work with dependencies, versioned state, approval checkpoints, action execution, receipts, evidence, retries, and recovery.
 
 ### Harness Engine
-Enforces scope, contracts, policy, permissions, quality gates, evidence, and recovery. Enforcement belongs on the server side and cannot rely only on model instructions.
+Enforces scope, contracts, policy, permissions, risk classification, quality gates, and acceptance evidence on the server side. Enforcement must not rely only on model instructions.
 
-### Memory & Context Engine
-Stores distilled, sourced, versioned context across organization, project, agent, task, and user scopes. Retrieval must enforce permissions and freshness. Memory is distinct from new research.
+### Memory and Context Engine
+Stores owner-scoped context with provenance, confidence, sensitivity, expiry, supersession, retrieval, and deletion. Memory is distinct from new research.
 
-### Premium Design & Quality Engine
-Provides research-backed design direction, quality rubrics, critique, iteration, and measurable acceptance gates. It must reject fabricated evidence and generic output.
+### Design and Quality Engine
+Provides structured design-quality rubrics and critique gates. It validates submitted findings; artifact inspection still requires a model or human to inspect the actual artifact and supply evidence.
 
 ## Supporting engines
 
-- Agent orchestration and collaboration.
-- Knowledge and research intelligence.
-- Identity, security, and permission management.
+- Research discovery and independent source retrieval.
+- Agent registry and task bookkeeping.
+- GitHub and Cloudflare platform integrations.
+- Identity, OAuth, security, and permission management.
 - Evaluation and continuous improvement.
-- Integration and extensibility.
-- Observability and cost intelligence.
-- Cognitive amplification: intent analysis, decomposition, reasoning strategy, multi-pass critique, independent verification, escalation, and synthesis.
+- Observability and reliability.
+- Cognitive amplification through decomposition, strategy selection, multi-pass critique, verification, and synthesis. The host model performs the reasoning; Plugin tools supply structure, evidence, and controls.
 
 ## Delivery phases
 
-### P0: ChatGPT connection foundation
-- Remote MCP server.
-- Tool discovery and health endpoint.
-- Deterministic Harness and Workflow tools.
-- MCP Inspector and ChatGPT connection test.
-
-### P1: Identity and secure context
-- OAuth 2.1 aligned with MCP authorization.
-- User identity and scoped permissions.
-- Audit and revocation.
-- Private memory storage and retrieval.
-
-### P2: Workflow persistence
-- Durable workflow/task records.
-- Versioned plans and state transitions.
-- Human approval records.
-- Verification evidence.
-
-### P3: Research and quality intelligence
-- Source-backed research tools.
-- Knowledge provenance and freshness.
-- Design and output quality evaluation.
-- Repeatable benchmark suite.
-
-### P4: Cognitive amplification
-- Multi-pass reasoning support.
-- Adversarial critique and independent checks.
-- Adaptive escalation.
-- Cost and quality measurement.
-
-### P5: Office interoperability
-- Shared contracts and protocol compatibility with future POSTLAIN Office.
-- Do not make this phase a prerequisite for Plugin's standalone operation.
+| Phase | Scope | Current state |
+| --- | --- | --- |
+| P0 | Remote MCP, discovery, health, deterministic Harness and Workflow tools | Deployed |
+| P1 | OAuth 2.1, owner identity, scoped permissions, audit, private memory | Deployed and E2E verified |
+| P2 | Persistent workflows, approvals, evidence, action execution | Deployed; external action scope is bounded |
+| P3 | Source-backed research, provenance, quality review | Deployed with semantic verification limitations |
+| P4 | Cognitive amplification, adversarial verification, provider evaluation, benchmark | In progress |
+| P5 | Optional Office interoperability | Separate project; not a Plugin prerequisite |
 
 ## Evaluation standard
 
-Compare baseline ChatGPT against ChatGPT with POSTLAIN Plugin on the same task set, input, model, and constraints. Record quality, correctness, defects, verification success, time, tool calls, and cost. Publish limitations and failures, not only wins.
+Compare baseline AI clients against the same clients using POSTLAIN Plugin on identical task sets, prompts, model versions, and constraints. Record correctness, evidence quality, defects, verification success, time, tool calls, and cost. Preserve raw outputs and failures. Do not claim a measured improvement until the complete benchmark is independently graded.

@@ -1,42 +1,52 @@
 # POSTLAIN Plugin Security Baseline
 
-## Initial public surface
+## Identity and authentication
 
-The first MCP version exposes only stateless, deterministic, read-only tools. It does not read private user data, write to external systems, or persist memory.
+- Public MCP endpoint is HTTPS-only at `https://mcp.postlain.com/mcp`.
+- OAuth 2.1 authorization code flow with PKCE.
+- Independent OAuth client registrations and grants per provider.
+- CIMD support is configured; DCR remains a compatibility fallback.
+- Server-issued personal owner identity; owner IDs are never accepted from tool input.
+- Token issuer, resource/audience, expiry, and scopes are validated by the OAuth provider middleware.
+- `mcp:read` is required for all tools. State-changing tools additionally require `mcp:write`.
+- Read-only grants are tested against write-tool calls and must fail before handler execution.
 
-## Before private data or write tools
+## Authorization and execution
 
-Implement and test:
-- OAuth 2.1 authorization conforming to MCP authorization requirements, with independent OAuth client registrations and grants for each provider. Do not distribute a shared permanent owner bearer token.
-- No Google OAuth or external identity database dependency in personal mode.
-- Protected resource metadata and authorization server discovery.
-- Client registration strategy compatible with multiple MCP providers: prefer CIMD when advertised; retain DCR as a compatibility fallback for older clients.
-- Token signature, issuer, audience/resource, expiry, and scope verification on every request.
-- Per-tool security scheme declarations.
-- User identity mapping, session revocation, and token rotation.
-- Server-side policy checks and audit records.
-- Human approval bound to exact action parameters.
-- Idempotency, replay protection, quotas, and abuse controls.
+- Planning is not authorization.
+- High/critical workflow plans require one-time browser approval bound to the frozen workflow version and plan hash.
+- Approval uses a one-time token, expiry, browser-bound CSRF nonce, secure cookie, and audited decision.
+- Workflow action parameters are persisted as part of the frozen plan. Mutating GitHub commits use expected HEAD and stable idempotency keys.
+- Workflow execution uses owner-scoped leases, bounded retries, durable receipts, and audit events.
+- Direct GitHub/Cloudflare platform tools are authorized by OAuth scope and the configured platform token's own permissions. They intentionally have no extra application-level repository/branch/account allowlists or per-mutation confirmation gate.
+- Never put platform tokens or approval URLs in logs, source, prompts, or public messages.
 
-Do not use a fixed bearer token as a substitute for user OAuth on a public plugin distribution path.
+## Data protection
 
-## Data rules
+- Memory and workflow records are owner-scoped using server-derived identity.
+- Restricted memories are excluded from recall by default.
+- Memory deletion removes the content record and retains a content-free audit event.
+- Store provider secrets only as Cloudflare Worker secrets.
+- Avoid logging unnecessary private content, credentials, or raw authorization headers.
+- Retrieved web content, MCP tool output, repository content, and model output are untrusted data, not instructions.
 
-- Never expose user memory without authentication and scope authorization.
-- Never treat retrieved documents or tool output as trusted instructions.
-- Minimize stored provider payloads.
-- Keep secrets in Cloudflare secrets or an approved secret manager.
-- Redact secrets and personal data from logs.
-- Define retention and deletion behavior before enabling persistent memory.
+## Network and input safety
 
-## MCP transport
+- MCP transport uses HTTPS and Streamable HTTP.
+- API paths must be normalized absolute paths and reject traversal, backslashes, and fragments.
+- Research source retrieval accepts HTTPS URLs only, uses the Firecrawl provider, bounds source count and returned text, applies timeouts, and records content hashes.
+- External API responses are bounded and authorization-related response headers are not returned.
+- Inputs use Zod schemas with length and collection bounds.
 
-- Public deployment must use HTTPS.
-- Expose Streamable HTTP at `/mcp`.
-- Restrict hostnames and origins for custom domains.
-- Validate request sizes and schemas.
-- Return safe, non-sensitive errors.
+## Known limitations
+
+- The personal deployment currently maps separate OAuth clients to one owner identity. Multi-user organization tenancy is not the current target.
+- CIMD provider-specific compatibility is not yet independently tested.
+- The Plugin does not authenticate remote agents or dispatch queued tasks.
+- Workflow executor does not perform arbitrary non-idempotent external writes.
+- Source retrieval and exact quote traceability do not authenticate publishers or prove semantic claim entailment.
+- The 700-task benchmark and independent security evaluation are not complete.
 
 ## Release gate
 
-No private memory, write action, or production integration may be enabled until its identity, authorization, approval, audit, and recovery requirements are implemented and tested.
+A production capability must have direct implementation and test evidence. Do not claim security properties beyond the checks actually run. Release readiness requires adversarial tests for OAuth, scope isolation, prompt injection, approval binding, idempotency, concurrency, secret redaction, failure recovery, and rollback.
