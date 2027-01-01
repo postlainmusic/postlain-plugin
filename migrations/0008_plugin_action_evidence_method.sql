@@ -37,6 +37,6 @@ ALTER TABLE evidence_records_new RENAME TO evidence_records;
 
 CREATE INDEX idx_evidence_owner_workflow
   ON evidence_records(owner_id, workflow_id, created_at);
-CREATE UNIQUE INDEX idx_evidence_owner_idempotency
-  ON evidence_records(owner_id, idempotency_key)
+CREATE UNIQUE INDEX idx_evidence_idempotency
+  ON evidence_records(idempotency_key)
   WHERE idempotency_key IS NOT NULL;
