@@ -750,11 +750,11 @@ function createServer() {
   }, async (input) => { const result = await ciRunsSummary(env as unknown as PlatformAdminEnv, input); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
   server.registerTool("pages_deploy_audit", {
     scopeChallenge: requireReadScope, title: "Cloudflare Pages Deployment Audit", description: "Inspect a Pages project and latest deployment in the configured POSTLAIN account.",
-    inputSchema: z.object({ project: z.string().trim().min(1).max(200).default("postlain-official-website") })
+    inputSchema: z.object({ account_id: z.string().trim().min(1).max(64).optional(), project: z.string().trim().min(1).max(200).default("postlain-official-website") })
   }, async (input) => { const result = await pagesDeployAudit(env as unknown as PlatformAdminEnv, input); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
   server.registerTool("r2_manifest_check", {
     scopeChallenge: requireReadScope, title: "Cloudflare R2 Release Manifest Check", description: "Inspect R2 bucket metadata and release manifest coordinates. Does not claim to read object payload.",
-    inputSchema: z.object({ bucket: z.string().trim().min(1).max(100).default("postlain-official-downloads"), key: z.string().trim().min(1).max(1000).default("releases/latest.json") })
+    inputSchema: z.object({ account_id: z.string().trim().min(1).max(64).optional(), bucket: z.string().trim().min(1).max(100).default("postlain-official-downloads"), key: z.string().trim().min(1).max(1000).default("releases/latest.json") })
   }, async (input) => { const result = await r2ManifestCheck(env as unknown as PlatformAdminEnv, input); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
   const authProps = getMcpAuthContext()?.props as { userId?: unknown; role?: unknown } | undefined;
   const ownerId = resolveMemoryOwnerId(authProps);

@@ -153,8 +153,8 @@ export async function ciRunsSummary(env: PlatformEnv, args: Record<string, unkno
 }
 
 export async function pagesDeployAudit(env: PlatformEnv, args: Record<string, unknown> = {}) {
-  const accountId = env.CF_ACCOUNT_ID;
-  if (!accountId) throw new Error("Cloudflare integration is not configured on this Worker.");
+  const accountId = String(args.account_id || env.CF_ACCOUNT_ID || "");
+  if (!accountId) throw new Error("Cloudflare account_id is required when no default account is configured.");
   const project = String(args.project || "postlain-official-website");
   const response = await cloudflare(env, "GET", `/accounts/${accountId}/pages/projects/${encodeURIComponent(project)}`);
   if (!response.ok) return { ok: false, status: response.status, error: response.data };
@@ -172,8 +172,8 @@ export async function pagesDeployAudit(env: PlatformEnv, args: Record<string, un
 }
 
 export async function r2ManifestCheck(env: PlatformEnv, args: Record<string, unknown> = {}) {
-  const accountId = env.CF_ACCOUNT_ID;
-  if (!accountId) throw new Error("Cloudflare integration is not configured on this Worker.");
+  const accountId = String(args.account_id || env.CF_ACCOUNT_ID || "");
+  if (!accountId) throw new Error("Cloudflare account_id is required when no default account is configured.");
   const bucket = String(args.bucket || "postlain-official-downloads");
   const key = String(args.key || "releases/latest.json");
   const response = await cloudflare(env, "GET", `/accounts/${accountId}/r2/buckets/${encodeURIComponent(bucket)}`);

@@ -225,7 +225,7 @@ export class D1WorkflowExecutor {
     if (detail.actions.length === 0) throw new Error("Workflow has no Plugin-native actions to execute.");
     if (detail.workflow.status === "completed") {
       return {
-        workflow: detail, pluginActionsExecuted: detail.actions.some((item) => item.input.type.startsWith("agent.") || item.input.type.startsWith("task.")), externalActionExecuted: detail.actions.some((item) => item.input.type.startsWith("github.") || item.input.type.startsWith("cloudflare.")),
+        workflow: detail, pluginActionsExecuted: detail.actions.some((item) => item.status === "succeeded" && (item.input.type.startsWith("agent.") || item.input.type.startsWith("task."))), externalActionExecuted: detail.actions.some((item) => item.status === "succeeded" && (item.input.type.startsWith("github.") || item.input.type.startsWith("cloudflare."))),
         receipts: detail.actions.filter((action) => action.status === "succeeded").map((action) => ({
           actionId: action.id, type: action.input.type, status: "succeeded" as const, result: action.result
         }))
@@ -256,8 +256,8 @@ export class D1WorkflowExecutor {
           const latest = await this.workflows.get(ownerId, workflowId);
           return {
             workflow: latest,
-            pluginActionsExecuted: latest.actions.some((item) => item.input.type.startsWith("agent.") || item.input.type.startsWith("task.")),
-            externalActionExecuted: latest.actions.some((item) => item.input.type.startsWith("github.") || item.input.type.startsWith("cloudflare.")),
+            pluginActionsExecuted: latest.actions.some((item) => item.status === "succeeded" && (item.input.type.startsWith("agent.") || item.input.type.startsWith("task."))),
+            externalActionExecuted: latest.actions.some((item) => item.status === "succeeded" && (item.input.type.startsWith("github.") || item.input.type.startsWith("cloudflare."))),
             receipts: latest.actions.filter((item) => item.status === "succeeded").map((item) => ({
               actionId: item.id, type: item.input.type, status: "succeeded" as const, result: item.result
             })),
@@ -279,8 +279,8 @@ export class D1WorkflowExecutor {
     detail = await this.workflows.get(ownerId, workflowId);
     return {
       workflow: detail,
-      pluginActionsExecuted: detail.actions.some((item) => item.input.type.startsWith("agent.") || item.input.type.startsWith("task.")),
-      externalActionExecuted: detail.actions.some((item) => item.input.type.startsWith("github.") || item.input.type.startsWith("cloudflare.")),
+      pluginActionsExecuted: detail.actions.some((item) => item.status === "succeeded" && (item.input.type.startsWith("agent.") || item.input.type.startsWith("task."))),
+      externalActionExecuted: detail.actions.some((item) => item.status === "succeeded" && (item.input.type.startsWith("github.") || item.input.type.startsWith("cloudflare."))),
       receipts: detail.actions.filter((action) => action.status === "succeeded").map((action) => ({
         actionId: action.id, type: action.input.type, status: "succeeded" as const, result: action.result
       }))
