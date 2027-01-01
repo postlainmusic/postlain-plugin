@@ -150,8 +150,8 @@ function validateCommitCoordinates(owner: string, repo: string, branch: string):
   if (!/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) throw new Error("Invalid GitHub repository name.");
   const invalidBranch = !branch || branch.length > 240 || branch.startsWith("/") || branch.endsWith("/") ||
     branch.endsWith(".") || branch.includes("..") || branch.includes("//") || branch.includes("@{") ||
+    branch === "@" || branch.split("/").some((part) => part.startsWith(".") || part.endsWith(".lock")) ||
     [...branch].some((character) => character.charCodeAt(0) < 33 || character.charCodeAt(0) === 127 || " ~^:?*[".includes(character) || character === "\\");
-    [...branch].some((character) => character.charCodeAt(0) < 33 || character.charCodeAt(0) === 127 || " ~^:?*[\\\\".includes(character));
   if (invalidBranch) throw new Error("Invalid Git branch name.");
 }
 
