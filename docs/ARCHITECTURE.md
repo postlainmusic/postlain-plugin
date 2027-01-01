@@ -27,7 +27,7 @@ ChatGPT / Gemini / Claude / Antigravity / other MCP clients
                   └─ KV: OAuth state and idempotency records
 ```
 
-The deployed server currently targets the MCP protocol version verified in production E2E (`2025-06-18`). CIMD is configured but needs provider-specific validation. Tool-list change notifications are not implemented.
+Production E2E verifies MCP `2026-07-28` stateless discovery and tool calls plus the `2025-06-18` legacy initialization flow. CIMD and RFC 9207 issuer identification are verified through production OAuth E2E. Provider-specific client onboarding remains to be tested. Tool-list change notifications are not implemented.
 
 ## Core engines
 

@@ -84,7 +84,7 @@ These are deterministic helpers. They do not fetch repositories, execute local c
 ## Protocol and release limitations
 
 - Production CI currently verifies OAuth discovery, DCR, PKCE, token exchange, MCP initialization, tool inventory, authenticated tool calls, scope rejection, research retrieval, memory lifecycle, agent/task lifecycle, workflow approval, workflow execution, receipts, retry, and replay idempotency.
-- CIMD is configured but still needs provider-specific end-to-end verification.
-- The server currently tests MCP protocol version `2025-06-18`; provider compatibility with newer protocol versions must be verified before advertising support.
+- CIMD is configured and production E2E verified with a public client metadata document; provider-specific client onboarding remains to be verified.
+- Production E2E verifies MCP `2026-07-28` stateless discovery and tool calls plus the `2025-06-18` legacy initialization flow.
 - Tool registry is static. The server does not advertise `listChanged` or implement the `subscriptions/listen` notification flow.
 - Semantic claim-entailment verification, publisher authentication, live remote-agent dispatch, broader external write adapters, and the independently graded 700-task benchmark remain incomplete.

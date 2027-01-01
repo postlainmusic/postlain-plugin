@@ -89,7 +89,7 @@ function createServer() {
           ownerModel: "Single personal owner identity with independent OAuth client registrations and grants per provider."
         },
         compatibility: {
-          testedProtocolVersions: ["2025-06-18"],
+          testedProtocolVersions: ["2026-07-28", "2025-06-18"],
           toolRegistry: "static",
           listChangedNotifications: false,
           updatePolicy: "Stable endpoint and backward-compatible tool contracts. Clients that cache changed schemas may need a tool refresh or reconnect."

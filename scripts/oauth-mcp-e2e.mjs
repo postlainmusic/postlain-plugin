@@ -499,6 +499,7 @@ assert.equal(capabilityPayload.connector?.authentication, "OAuth 2.1 authorizati
 assert.equal(capabilityPayload.connector?.clientRegistration?.preferred, "OAuth Client ID Metadata Documents (CIMD)");
 assert.equal(capabilityPayload.compatibility?.toolRegistry, "static");
 assert.equal(capabilityPayload.compatibility?.listChangedNotifications, false);
+assert.deepEqual(capabilityPayload.compatibility?.testedProtocolVersions, ["2026-07-28", "2025-06-18"]);
 
 // Persistent agent registry and task queue lifecycle round-trip.
 const e2eSuffix = randomBytes(8).toString("hex");
@@ -977,7 +978,7 @@ try {
 console.log(JSON.stringify({
   status: "passed",
   checks: [
-    "dynamic_client_registration_fallback",
+    "dynamic_client_registration_compatibility",
     "cimd_client_metadata_document_authorization",
     "rfc9207_authorization_response_issuer_validation",
     "mcp_2026_07_28_stateless_discovery_and_tool_round_trip",

@@ -64,8 +64,8 @@ Use the OAuth flow presented by the client. If the installed Antigravity version
 
 ## Protocol compatibility
 
-- Current production E2E verifies the 2025-06-18 MCP protocol flow, OAuth PKCE, DCR registration compatibility, tool discovery, and authenticated calls.
-- The server has CIMD enabled in its OAuth provider configuration; provider-specific CIMD onboarding still needs end-to-end verification.
+- Current production E2E verifies the 2026-07-28 stateless MCP flow and the 2025-06-18 legacy flow, OAuth PKCE, DCR compatibility, CIMD metadata authorization, RFC 9207 issuer identification, tool discovery, and authenticated calls.
+- Generic CIMD is verified against a public production metadata document. Actual ChatGPT, Gemini, Claude, and Antigravity client onboarding still needs owner-side connection tests.
 - MCP 2026-07-28 prefers CIMD and retains DCR only as a backwards-compatibility fallback.
 - MCP 2026-07-28 makes tool-change notifications opt-in through `subscriptions/listen`. A server should only declare `tools.listChanged` and send `notifications/tools/list_changed` when it implements that subscription behavior.
 - Existing connector registrations remain pointed at the same stable HTTPS endpoint. A backward-compatible Worker deployment does not require deleting and re-adding a connector.
