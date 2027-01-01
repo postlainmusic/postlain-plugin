@@ -91,7 +91,11 @@ test("platform API calls enforce bounded request and response sizes", async () =
       path: "/repos/postlainmusic/postlain-plugin/issues",
       body: { body: "x".repeat(PLATFORM_API_MAX_REQUEST_BYTES + 1) }
     }), /request body exceeded the size limit/);
-    await assert.rejects(() => callGitHub(env(), { path: "/user", query: { q: "x".repeat(9000) } }), /query string exceeded the size limit/);
+    await assert.rejects(() => callGitHub(env(), { path: "/user", query: { q: "x".repeat(9000) } }), /query parameter exceeded the size limit/);
+    await assert.rejects(() => callGitHub(env(), {
+      path: "/user",
+      query: Object.fromEntries(Array.from({ length: 5 }, (_, index) => ["q" + index, "x".repeat(1800)]))
+    }), /query string exceeded the size limit/);
     await assert.rejects(() => callGitHub(env(), { path: "/" + "x".repeat(2050) }), /absolute, normalized path/);
     assert.equal(calls, 0);
     await assert.rejects(() => callGitHub(env(), { path: "/user" }), /response exceeded the size limit/);
