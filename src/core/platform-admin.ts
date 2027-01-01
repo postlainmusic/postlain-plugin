@@ -46,15 +46,6 @@ function safePath(value: unknown): string {
   return path;
 }
 
-function ownerAndRepo(path: string): { owner: string; repo: string } | null {
-  const match = path.match(/^\/repos\/([^/]+)\/([^/]+)(?:\/|$)/);
-  return match ? { owner: match[1], repo: match[2] } : null;
-}
-
-function ensureRepoAllowed(path: string, _env: PlatformEnv): void {
-  if (!ownerAndRepo(path)) throw new Error("GitHub API path must target a repository endpoint.");
-}
-
 function buildUrl(origin: string, path: string, query?: unknown): string {
   const url = new URL(path, origin);
   if (query && typeof query === "object" && !Array.isArray(query)) {
@@ -68,7 +59,6 @@ function buildUrl(origin: string, path: string, query?: unknown): string {
 async function github(env: PlatformEnv, method: string, path: string, query?: unknown, body?: unknown): Promise<ApiResult> {
   const token = env.TOKEN_GITHUB || env.GITHUB_TOKEN;
   if (!token) throw new Error("GitHub integration is not configured on this Worker.");
-  ensureRepoAllowed(path, env);
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
     Accept: "application/vnd.github+json",
@@ -82,10 +72,8 @@ async function github(env: PlatformEnv, method: string, path: string, query?: un
 
 async function cloudflare(env: PlatformEnv, method: string, path: string, query?: unknown, body?: unknown): Promise<ApiResult> {
   const token = env.CF_API_TOKEN || env.CLOUDFLARE_API_TOKEN;
-  const accountId = env.CF_ACCOUNT_ID;
-  if (!token || !accountId) throw new Error("Cloudflare integration is not configured on this Worker.");
+  if (!token) throw new Error("Cloudflare integration is not configured on this Worker.");
   const normalized = safePath(path);
-  if (!normalized.startsWith(`/accounts/${accountId}/`)) throw new Error("Cloudflare API access is restricted to the configured account.");
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   return parseResponse(await fetch(buildUrl("https://api.cloudflare.com/client/v4", normalized, query), {
     method, headers, body: jsonBody(method, body, headers)
@@ -106,7 +94,7 @@ export async function callCloudflare(env: PlatformEnv, args: Record<string, unkn
 
 export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unknown> = {}) {
   const repo = String(args.repo || "");
-  const owner = env.GITHUB_OWNER || "postlainmusic";
+  const owner = String(args.owner || env.GITHUB_OWNER || "postlainmusic");
   const branch = String(args.branch || "main");
   const message = String(args.message || "").trim();
   const expectedHead = String(args.expected_head_sha || "");
@@ -144,14 +132,14 @@ export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unk
   if (!nextCommit.ok) throw new Error(`Unable to create Git commit: HTTP ${nextCommit.status}`);
   const nextSha = (nextCommit.data as any)?.sha;
   const advanced = await github(env, "PATCH", `/repos/${owner}/${repo}/git/refs/heads/${branch}`, undefined, { sha: nextSha, force: false });
-  if (!advanced.ok) throw new Error(`Unable to advance main: HTTP ${advanced.status}`);
+  if (!advanced.ok) throw new Error(`Unable to advance branch: HTTP ${advanced.status}`);
   const result = { ok: true, repository: `${owner}/${repo}`, branch, previous_sha: head, commit_sha: nextSha, files_count: files.length };
   await env.OAUTH_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 86400 });
   return result;
 }
 
 export async function ciRunsSummary(env: PlatformEnv, args: Record<string, unknown> = {}) {
-  const owner = env.GITHUB_OWNER || "postlainmusic";
+  const owner = String(args.owner || env.GITHUB_OWNER || "postlainmusic");
   const repo = String(args.repo || "postlain_official_website");
 
   const perPage = Math.max(1, Math.min(20, Number(args.per_page || 5)));
