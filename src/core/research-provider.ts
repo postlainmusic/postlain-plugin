@@ -3,6 +3,7 @@ import type { ResearchSource, ResearchSourceType } from "./research";
 export type ResearchResult = {
   source: ResearchSource;
   snippet: string;
+  content?: string;
   authors?: string[];
 };
 
@@ -97,6 +98,7 @@ export async function searchCrossref(query: string, limit = 5): Promise<Research
         contentHash: await digest(title + "\n" + abstract)
       },
       snippet: abstract || "Bibliographic record indexed by Crossref.",
+      ...(abstract ? { content: abstract } : {}),
       ...(authors.length ? { authors } : {})
     });
   }
@@ -134,7 +136,8 @@ export async function searchWikipedia(query: string, limit = 5): Promise<Researc
         retrievedAt,
         contentHash: await digest(title + "\n" + snippet)
       },
-      snippet
+      snippet,
+      content: snippet
     };
     return result;
   }));
@@ -183,7 +186,8 @@ export async function searchFirecrawl(query: string, apiKey: string, limit = 5):
     const sourceUrl = safeHttpUrl(item.url ?? item.metadata?.sourceURL);
     const title = cleanText(item.title ?? item.metadata?.title, 500);
     if (!sourceUrl || !title) continue;
-    const snippet = cleanText(item.description ?? item.metadata?.description ?? item.markdown, 1200);
+    const content = cleanText(item.markdown, 12_000);
+    const snippet = cleanText(item.description ?? item.metadata?.description ?? content, 1200);
     const publisher = cleanText(item.metadata?.siteName, 200) || new URL(sourceUrl).hostname;
     const publishedAt = item.metadata?.publishedTime ? Date.parse(item.metadata.publishedTime) : Number.NaN;
     results.push({
@@ -195,9 +199,10 @@ export async function searchFirecrawl(query: string, apiKey: string, limit = 5):
         sourceType: "other",
         retrievedAt,
         ...(Number.isFinite(publishedAt) ? { publishedAt } : {}),
-        contentHash: await digest(title + "\n" + snippet)
+        contentHash: await digest(title + "\n" + (content || snippet))
       },
-      snippet: snippet || "Page discovered by Firecrawl. Open the canonical URL to inspect its content."
+      snippet: snippet || "Page discovered by Firecrawl. Open the canonical URL to inspect its content.",
+      ...(content ? { content } : {})
     });
   }
   return {

@@ -92,6 +92,7 @@ test("searchFirecrawl normalizes web results and records provenance without leak
         url: "https://example.org/research",
         title: "Research page",
         description: "A useful source excerpt.",
+        markdown: "# Research page\\nFull body evidence text.",
         metadata: { siteName: "Example Research", publishedTime: "2026-12-20T00:00:00Z" }
       }] }
     }), { status: 200, headers: { "content-type": "application/json" } });
@@ -104,6 +105,7 @@ test("searchFirecrawl normalizes web results and records provenance without leak
     assert.equal(result.results[0].source.publisher, "Example Research");
     assert.equal(result.results[0].source.id.startsWith("firecrawl:"), true);
     assert.equal(result.results[0].snippet, "A useful source excerpt.");
+    assert.equal(result.results[0].content, "# Research page Full body evidence text.");
     assert.equal(result.results[0].source.publishedAt, Date.parse("2026-12-20T00:00:00Z"));
     assert.match(result.results[0].source.contentHash || "", /^[a-f0-9]{64}$/);
   } finally {
