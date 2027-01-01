@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   classifyWorkflowActionClaim,
   WORKFLOW_ACTION_LEASE_MS,
-  WORKFLOW_ACTION_MAX_ATTEMPTS
+  WORKFLOW_ACTION_MAX_ATTEMPTS,
+  WORKFLOW_ACTION_FAILURE_UPDATE_SQL
 } from "../../src/core/workflow-executor";
 
 test("workflow action claim preflight distinguishes succeeded, exhausted, leased and reclaimable actions", () => {
@@ -34,4 +35,9 @@ test("workflow claim treats an expired running lease as reclaimable at the exact
     classifyWorkflowActionClaim({ status: "running", attemptCount: WORKFLOW_ACTION_MAX_ATTEMPTS, leaseExpiresAt: expiresAt }, expiresAt),
     "attempts_exhausted"
   );
+});
+
+test("failed workflow action update is fenced by a live lease and has seven bindings", () => {
+  assert.match(WORKFLOW_ACTION_FAILURE_UPDATE_SQL, /lease_expires_at > \\?/);
+  assert.equal((WORKFLOW_ACTION_FAILURE_UPDATE_SQL.match(/\\?/g) ?? []).length, 7);
 });

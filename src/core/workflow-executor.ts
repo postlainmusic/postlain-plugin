@@ -42,6 +42,7 @@ function safeError(error: unknown): string {
 
 
 export const WORKFLOW_ACTION_MAX_ATTEMPTS = 3;
+export const WORKFLOW_ACTION_FAILURE_UPDATE_SQL = "UPDATE workflow_actions SET status = 'failed', result_json = ?, lease_token = NULL, lease_expires_at = NULL, updated_at = ? WHERE owner_id = ? AND workflow_id = ? AND id = ? AND status = 'running' AND lease_token = ? AND lease_expires_at > ?";
 export const WORKFLOW_ACTION_LEASE_MS = 60_000;
 
 export type WorkflowActionClaimDecision = "already_succeeded" | "attempts_exhausted" | "lease_active" | "claimable";
@@ -178,7 +179,7 @@ export class D1WorkflowExecutor {
       const failedAt = Date.now();
       await this.db.batch([
         this.db.prepare(
-          "UPDATE workflow_actions SET status = 'failed', result_json = ?, lease_token = NULL, lease_expires_at = NULL, updated_at = ? WHERE owner_id = ? AND workflow_id = ? AND id = ? AND status = 'running' AND lease_token = ?"
+          WORKFLOW_ACTION_FAILURE_UPDATE_SQL
         ).bind(errorJson, failedAt, ownerId, workflowId, action.id, leaseToken, failedAt),
         this.db.prepare(
           "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) SELECT ?, ?, 'workflow.action.failed', 'workflow_action', ?, ?, 'failure', ? WHERE changes() > 0"
