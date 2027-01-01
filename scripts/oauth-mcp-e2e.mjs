@@ -718,7 +718,9 @@ console.log(JSON.stringify({
     "research_review_citation_round_trip",
     "live_firecrawl_web_source_discovery",
     "memory_remember_recall_forget_round_trip",
-    "agent_registry_task_queue_lifecycle_and_cleanup"
+    "agent_registry_task_queue_lifecycle_and_cleanup",
+    "persistent_workflow_lifecycle_and_evidence_round_trip",
+    "high_risk_workflow_one_time_browser_bound_approval_round_trip"
   ],
   protocolVersion,
   tools: names

@@ -112,7 +112,7 @@ The MCP surface also exposes code-change planning, patch-boundary validation, fa
 
 
 ## Persistent workflow lifecycle
-The Plugin now has a D1-backed workflow state machine with owner-scoped creation, idempotent transitions, audit events, evidence records, and completion checks against every acceptance criterion. High/critical workflows fail closed in `awaiting_approval`; no human approval UI or external action executor is claimed. The `executing` status is workflow progress metadata, not proof that an external action ran.
+The Plugin now has a D1-backed workflow state machine with owner-scoped creation, idempotent transitions, audit events, evidence records, and completion checks against every acceptance criterion. High/critical workflows use a private, one-time browser approval link bound to the frozen workflow version and plan hash. The `executing` status is workflow progress metadata, not proof that an external action ran.
 
 
 ## Human approval

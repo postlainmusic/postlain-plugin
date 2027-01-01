@@ -91,14 +91,14 @@ function createServer() {
           "Build/test evidence and regression verification gate evaluation",
           "Cross-model output reconciliation with explicit independent-verification warning",
           "Human-gated improvement proposal drafting without autonomous code changes",
-          "Persistent owner-scoped workflow state, idempotent lifecycle transitions, and evidence coverage checks"
+          "Persistent owner-scoped workflow state, idempotent lifecycle transitions, and evidence coverage checks",
+          "One-time browser-bound human approval links for high/critical workflows"
         ],
         not_operational_yet: [
           "Independent full-text claim verification and publisher authentication",
           "External tool execution",
           "Live agent-to-agent dispatch and remote execution",
-          "POSTLAIN Office integration",
-          "Dedicated human approval surface for high/critical workflow actions"
+          "POSTLAIN Office integration"
         ],
         security_posture:
           "Memory operations derive the owner identity from the verified OAuth authorization props. The owner id is never accepted from tool input. Memory rows are owner-scoped; restricted memories are excluded from recall unless explicitly requested.",
@@ -646,7 +646,7 @@ function createServer() {
       {
         scopeChallenge: requireWriteScope,
         title: "Create Persistent Workflow",
-        description: "Persist a versioned owner-scoped workflow plan with an idempotent creation event. High/critical risk plans remain awaiting human approval and cannot advance to execution through this tool surface. No external action is executed.",
+        description: "Persist a versioned owner-scoped workflow plan with an idempotent creation event. High/critical plans return a private, one-time browser approval link bound to the frozen plan. No external action is executed.",
         inputSchema: z.object({
           objective: z.string().trim().min(1).max(4000),
           deliverable: z.string().trim().min(1).max(4000),
@@ -709,7 +709,7 @@ function createServer() {
       {
         scopeChallenge: requireWriteScope,
         title: "Advance Persistent Workflow",
-        description: "Apply an owner-scoped, idempotent workflow state transition. Entering verification requires an execution receipt reference; completion requires evidence for every acceptance criterion. High/critical approval remains fail-closed because a separate human approval surface is not yet implemented.",
+        description: "Apply an owner-scoped, idempotent workflow state transition. Entering verification requires an execution receipt reference; completion requires evidence for every acceptance criterion. High/critical workflows can advance only after the one-time browser approval link is used. No external action is executed.",
         inputSchema: z.object({
           workflowId: z.string().trim().min(1).max(128),
           expectedVersion: z.number().int().min(1),
