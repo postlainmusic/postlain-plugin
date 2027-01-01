@@ -173,5 +173,5 @@ test("fetchResearchSources rejects unsafe, duplicate, and oversized URL batches 
   await assert.rejects(() => fetchResearchSources(["http://example.org"], "key"), /valid HTTPS/);
   await assert.rejects(() => fetchResearchSources(["https://127.0.0.1"], "key"), /Local and IP-literal/);
   await assert.rejects(() => fetchResearchSources(["https://example.org", "https://example.org/"], "key"), /unique/);
-  await assert.rejects(() => fetchResearchSources(Array.from({ length: 11 }, (_, i) => `https://example.org/${i}`), "key"), /one to ten/);
+  await assert.rejects(() => fetchResearchSources(Array.from({ length: 11 }, (_, i) => `https://example.org/${i}`), "key"), /one and ten/);
 });
