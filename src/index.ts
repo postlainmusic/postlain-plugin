@@ -11,6 +11,7 @@ import { reviewResearchBrief } from "./core/research";
 import { searchResearch } from "./core/research-provider";
 import { planDelegation } from "./core/orchestration";
 import { D1MemoryStore } from "./core/memory-store";
+import { D1AgentTaskStore } from "./core/agent-task-store";
 import { resolveMemoryOwnerId } from "./auth/memory-identity";
 import { OwnerAuthorizationHandler } from "./auth/owner";
 
@@ -51,7 +52,8 @@ function createServer() {
           "Research brief review for supplied sources, freshness metadata, and citation integrity",
           "Live web search through Firecrawl plus scholarly/reference discovery through Crossref and Wikipedia",
           "Owner-scoped persistent memory MCP tools backed by the production D1 repository",
-          "Deterministic agent task decomposition, dependency waves, and write-ownership conflict checks"
+          "Deterministic agent task decomposition, dependency waves, and write-ownership conflict checks",
+          "Owner-scoped persistent agent registry and idempotent task queue with audit events"
         ],
         not_operational_yet: [
           "Independent full-text claim verification and publisher authentication",
@@ -300,6 +302,88 @@ function createServer() {
   const ownerId = resolveMemoryOwnerId(authProps);
   if (ownerId) {
     const memoryStore = new D1MemoryStore((env as unknown as Env).MEMORY_DB);
+    const agentTaskStore = new D1AgentTaskStore((env as unknown as Env).MEMORY_DB);
+
+    server.registerTool(
+      "postlain_agent_register",
+      {
+        title: "Register an Agent",
+        description: "Register an owner-managed agent identity and declared capabilities in the private registry. Registration does not authenticate a remote agent, issue credentials, or authorize execution.",
+        inputSchema: z.object({
+          name: z.string().trim().min(1).max(120),
+          role: z.string().trim().min(1).max(100),
+          capabilities: z.array(z.string().trim().min(1).max(120)).max(50).default([])
+        })
+      },
+      async (input) => {
+        const result = await agentTaskStore.registerAgent(ownerId, {
+          id: crypto.randomUUID(), name: input.name, role: input.role, capabilities: input.capabilities
+        });
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify({ ...result, executionAuthorized: false }, null, 2) }],
+          structuredContent: { ...result, executionAuthorized: false }
+        };
+      }
+    );
+
+    server.registerTool(
+      "postlain_agent_list",
+      {
+        title: "List Registered Agents",
+        description: "List agent identities registered by the authenticated owner. These are registry records, not proof that a remote agent is online or authenticated.",
+        inputSchema: z.object({})
+      },
+      async () => {
+        const agents = await agentTaskStore.listAgents(ownerId);
+        const result = { agents, remoteAuthentication: "not_implemented", liveStatus: "not_available" };
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+          structuredContent: result
+        };
+      }
+    );
+
+    server.registerTool(
+      "postlain_task_enqueue",
+      {
+        title: "Enqueue an Agent Task",
+        description: "Persist a task in the authenticated owner's private queue. A named assignee must already be registered to this owner. Dependencies are stored as blocked work. Enqueueing does not dispatch, execute, or grant an agent access.",
+        inputSchema: z.object({
+          title: z.string().trim().min(1).max(300),
+          description: z.string().trim().min(1).max(8000),
+          role: z.string().trim().min(1).max(100),
+          assignedAgentId: z.string().trim().min(1).max(128).optional(),
+          dependencies: z.array(z.string().trim().min(1).max(128)).max(100).default([]),
+          idempotencyKey: z.string().trim().min(8).max(200)
+        })
+      },
+      async (input) => {
+        const result = await agentTaskStore.enqueueTask(ownerId, {
+          id: crypto.randomUUID(), ...input
+        });
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify({ ...result, dispatched: false }, null, 2) }],
+          structuredContent: { ...result, dispatched: false }
+        };
+      }
+    );
+
+    server.registerTool(
+      "postlain_task_list",
+      {
+        title: "List Agent Tasks",
+        description: "List durable tasks in the authenticated owner's private queue. This is queue inspection only; it does not claim or execute tasks.",
+        inputSchema: z.object({ limit: z.number().int().min(1).max(200).default(100) })
+      },
+      async ({ limit }) => {
+        const tasks = await agentTaskStore.listTasks(ownerId, limit);
+        const result = { tasks, execution: "not_performed" };
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+          structuredContent: result
+        };
+      }
+    );
 
     server.registerTool(
       "postlain_memory_remember",
