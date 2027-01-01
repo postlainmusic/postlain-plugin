@@ -53,6 +53,7 @@ test("callCloudflare supports arbitrary token-authorized account paths without r
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     assert.equal(String(input), "https://api.cloudflare.com/client/v4/accounts/another-account/workers/scripts");
     assert.equal(new Headers(init?.headers).get("authorization"), "Bearer test-cloudflare-token");
+    assert.ok(init?.signal instanceof AbortSignal);
     return response({ success: true, result: [{ id: "worker-a" }] });
   }) as typeof fetch;
   try {

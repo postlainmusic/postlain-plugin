@@ -116,7 +116,7 @@ async function cloudflare(env: PlatformEnv, method: string, path: string, query?
   const normalized = safePath(path);
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   return parseResponse(await fetch(buildUrl("https://api.cloudflare.com/client/v4", normalized, query), {
-    method, headers, body: jsonBody(method, body, headers)
+    method, headers, body: jsonBody(method, body, headers), signal: AbortSignal.timeout(PLATFORM_API_TIMEOUT_MS)
   }));
 }
 
