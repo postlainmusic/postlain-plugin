@@ -651,7 +651,11 @@ try {
     name: "postlain_workflow_execute",
     arguments: { workflowId: highRiskId }
   }, 74);
-  assert.notEqual(executedWorkflow.isError, true, "approved Plugin-native workflow execution failed");
+  assert.notEqual(
+    executedWorkflow.isError,
+    true,
+    `approved Plugin-native workflow execution failed: ${executedWorkflow.content?.map((item) => item.text ?? "").join("\\n")}`
+  );
   const executedPayload = JSON.parse(executedWorkflow.content.find((item) => item.type === "text")?.text || "{}");
   assert.equal(executedPayload.workflow.workflow.status, "verifying");
   assert.equal(executedPayload.pluginActionsExecuted, true);
