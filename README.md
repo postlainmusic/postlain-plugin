@@ -36,7 +36,7 @@ The production MCP server exposes:
 - `postlain_memory_forget`: permanently delete an owned memory while retaining a content-free audit event;
 - `postlain_research_search`: discover live scholarly records through Crossref and reference pages through Wikipedia, with canonical URLs and retrieval provenance.\n- `postlain_research_search`: discover live scholarly records through Crossref and reference pages through Wikipedia, with canonical URLs and retrieval provenance.
 
-Research review is deliberately limited to caller-supplied material. Live discovery currently covers Crossref scholarly metadata and Wikipedia reference pages. It is not general web/news search or full-text source verification; retrieved snippets remain untrusted and high-impact claims need primary-source inspection.\n\nMemory tools derive the owner ID from server-issued OAuth props. Callers cannot provide or override it. The personal deployment uses one fixed owner principal (`postlain-owner`) and requires no separate owner-verification ceremony.
+Research review is deliberately limited to caller-supplied material. Live discovery uses Firecrawl for general web search, Crossref for scholarly metadata, and Wikipedia for tertiary reference discovery. Firecrawl credentials are held only as a Cloudflare Worker secret. Search results and excerpts are not independent claim verification; retrieved content remains untrusted and high-impact claims need primary-source inspection.\n\nMemory tools derive the owner ID from server-issued OAuth props. Callers cannot provide or override it. The personal deployment uses one fixed owner principal (`postlain-owner`) and requires no separate owner-verification ceremony.
 
 ## Production Memory status
 
@@ -68,4 +68,4 @@ The E2E run uses a temporary test memory and deletes it. It does not create a pe
 
 ## Current status
 
-The production Worker, OAuth connection flow, and owner-scoped Memory tools are deployed. The complete production OAuth/MCP/Memory round-trip test passes. General web/news search, full-text source verification, external tool execution, agent-to-agent orchestration, and POSTLAIN Office integration remain future work. Research discovery currently covers Crossref and Wikipedia only.
+The production Worker, OAuth connection flow, and owner-scoped Memory tools are deployed. The complete production OAuth/MCP/Memory round-trip test passes. General web search is now available through Firecrawl alongside Crossref and Wikipedia. Independent full-text claim verification, external tool execution, agent-to-agent orchestration, and POSTLAIN Office integration remain future work.
