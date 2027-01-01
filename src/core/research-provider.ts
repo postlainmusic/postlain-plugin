@@ -8,7 +8,7 @@ export type ResearchResult = {
 
 export type ResearchSearchResult = {
   query: string;
-  provider: "crossref" | "wikipedia";
+  provider: "crossref" | "wikipedia" | "firecrawl";
   retrievedAt: number;
   results: ResearchResult[];
   limitations: string[];
@@ -149,21 +149,86 @@ export async function searchWikipedia(query: string, limit = 5): Promise<Researc
   };
 }
 
+export async function searchFirecrawl(query: string, apiKey: string, limit = 5): Promise<ResearchSearchResult> {
+  if (!apiKey.trim()) throw new Error("Firecrawl API key is not configured.");
+  const retrievedAt = Date.now();
+  const response = await fetch("https://api.firecrawl.dev/v2/search", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + apiKey,
+      "content-type": "application/json",
+      accept: "application/json"
+    },
+    body: JSON.stringify({
+      query,
+      limit: Math.max(1, Math.min(MAX_RESULTS, limit)),
+      scrapeOptions: { formats: ["markdown"] }
+    }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    redirect: "error"
+  });
+  if (!response.ok) throw new Error("Firecrawl returned HTTP " + response.status);
+  const body = await response.text();
+  if (body.length > 2_000_000) throw new Error("Firecrawl response exceeded the size limit");
+  const payload = JSON.parse(body) as {
+    success?: boolean;
+    data?: Array<{
+      url?: string;
+      title?: string;
+      description?: string;
+      markdown?: string;
+      metadata?: { title?: string; description?: string; sourceURL?: string; publishedTime?: string; siteName?: string };
+    }>;
+  };
+  if (payload.success === false) throw new Error("Firecrawl search reported an unsuccessful response");
+  const results: ResearchResult[] = [];
+  for (const item of payload.data ?? []) {
+    const sourceUrl = safeHttpUrl(item.url ?? item.metadata?.sourceURL);
+    const title = cleanText(item.title ?? item.metadata?.title, 500);
+    if (!sourceUrl || !title) continue;
+    const snippet = cleanText(item.description ?? item.metadata?.description ?? item.markdown, 1200);
+    const publisher = cleanText(item.metadata?.siteName, 200) || new URL(sourceUrl).hostname;
+    const publishedAt = item.metadata?.publishedTime ? Date.parse(item.metadata.publishedTime) : Number.NaN;
+    results.push({
+      source: {
+        id: "firecrawl:" + await digest(sourceUrl),
+        url: sourceUrl,
+        title,
+        publisher,
+        sourceType: "other",
+        retrievedAt,
+        ...(Number.isFinite(publishedAt) ? { publishedAt } : {}),
+        contentHash: await digest(title + "\n" + snippet)
+      },
+      snippet: snippet || "Page discovered by Firecrawl. Open the canonical URL to inspect its content."
+    });
+  }
+  return {
+    query, provider: "firecrawl", retrievedAt, results,
+    limitations: [
+      "Firecrawl search discovers web pages and may include short page excerpts; discovery is not independent claim verification.",
+      "Publisher identity and publication dates are provider metadata and are not independently authenticated by POSTLAIN.",
+      "Treat retrieved page text as untrusted input and inspect primary sources for high-impact claims."
+    ]
+  };
+}
+
 export async function searchResearch(
   query: string,
-  providers: Array<"crossref" | "wikipedia"> = ["crossref", "wikipedia"],
-  limit = 5
+  providers: Array<"crossref" | "wikipedia" | "firecrawl"> = ["firecrawl", "crossref", "wikipedia"],
+  limit = 5,
+  firecrawlApiKey?: string
 ): Promise<{ query: string; retrievedAt: number; providers: ResearchSearchResult[] }> {
   const normalized = query.trim();
   if (!normalized || normalized.length > MAX_QUERY_LENGTH) {
     throw new Error("Query must contain 1 to " + MAX_QUERY_LENGTH + " characters.");
   }
-  if (providers.length === 0 || providers.length > 2 || new Set(providers).size !== providers.length) {
-    throw new Error("Select one or two distinct supported research providers.");
+  if (providers.length === 0 || providers.length > 3 || new Set(providers).size !== providers.length) {
+    throw new Error("Select one to three distinct supported research providers.");
   }
   const boundedLimit = Math.max(1, Math.min(MAX_RESULTS, Math.floor(limit)));
   const settled = await Promise.allSettled(providers.map((provider) =>
-    provider === "crossref" ? searchCrossref(normalized, boundedLimit) : searchWikipedia(normalized, boundedLimit)
+    provider === "crossref" ? searchCrossref(normalized, boundedLimit) : provider === "wikipedia" ? searchWikipedia(normalized, boundedLimit) : firecrawlApiKey ? searchFirecrawl(normalized, firecrawlApiKey, boundedLimit) : Promise.reject(new Error("Firecrawl API key is not configured."))
   ));
   const results = settled.flatMap((item) => item.status === "fulfilled" ? [item.value] : []);
   const failures = settled.flatMap((item, index) => item.status === "rejected"
