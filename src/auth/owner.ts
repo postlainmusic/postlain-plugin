@@ -57,7 +57,7 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     // HttpOnly, __Host- browser binding, but make it a partitioned third-party cookie.
     const consentCookie = headers.get("set-cookie");
     if (consentCookie) {
-      headers.set("set-cookie", consentCookie.replace(/;\\s*SameSite=Lax\\b/i, "; SameSite=None; Partitioned"));
+      headers.set("set-cookie", consentCookie.replace(/;\s*SameSite=Lax\b/i, "; SameSite=None; Partitioned"));
     }
     return page("Connect POSTLAIN Plugin", body, 200, headers);
   } catch (error) {
