@@ -44,7 +44,6 @@ export function getWorkflowCompletionBlockers(input: {
   for (const action of input.actions) {
     if (action.status !== "succeeded") {
       blockers.push(`Action ${action.id} has not succeeded (status: ${action.status}).`);
-      continue;
     }
     const receipt = input.evidence.find((item) =>
       item.method === "plugin_action_receipt" &&
