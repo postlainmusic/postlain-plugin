@@ -23,8 +23,9 @@ POSTLAIN Plugin provides practical, owner-scoped tools for research, memory, wor
 ### Research
 - `postlain_research_search`: discover web pages through Firecrawl, scholarly metadata through Crossref, and tertiary reference pages through Wikipedia.
 - `postlain_research_review`: review supplied source metadata, freshness, duplicates, and citation structure.
+- `postlain_research_quote_trace`: check whether caller-provided evidence quotations occur in supplied source text after whitespace/case normalization. This is traceability, not semantic entailment or publisher authentication.
 
-Research discovery is not independent claim verification. Search snippets and retrieved content are untrusted; Crossref metadata is not guaranteed full text; Wikipedia is tertiary. Publisher authentication and independent full-text claim verification are not implemented.
+Research discovery is not independent claim verification. Firecrawl can return bounded page text; Crossref provides bibliographic metadata and abstracts when available; Wikipedia is tertiary. Retrieved text is untrusted. Quote traceability checks exact supplied quotations but cannot establish that a source entails a claim, that the source is authentic, or that supplied text is unaltered. Publisher authentication and semantic claim verification are not implemented.
 
 ### Persistent Memory
 - `postlain_memory_remember`: save owner-scoped memories with provenance, confidence, sensitivity, expiry, and supersession.
@@ -62,7 +63,7 @@ The production E2E exercises OAuth with separate read-only and read/write grants
 ## Current limitations and release gate
 
 The following are not operational:
-- Independent full-text claim verification and publisher authentication.
+- Semantic claim entailment verification and publisher authentication.
 - General external tool execution.
 - Live remote agent authentication and dispatch.
 - POSTLAIN Office integration.
@@ -98,7 +99,7 @@ These are deterministic review/planning tools. They do not edit repositories, ex
 - `postlain_workflow_transition`: advance through draft, approved, executing, verifying, and completed with idempotency and state checks.
 - `postlain_workflow_evidence_add`: attach evidence to acceptance criteria before completion.
 
-High/critical workflows receive a private, one-time browser approval link. The page displays the frozen plan, uses a browser-bound CSRF nonce, expires after 24 hours, and invalidates the link after one decision. Anyone possessing the link can approve or reject it, so it must not be shared. The `executing` state records workflow progress only; it does not execute external actions.
+High/critical workflows receive a private, one-time browser approval link. The page displays the frozen plan, uses a browser-bound CSRF nonce, expires after 24 hours, and invalidates the link after one decision. Anyone possessing the link can approve or reject it, so it must not be shared. The `executing` state is used by the Plugin-native allowlisted action executor described below; it does not execute external actions.
 
 
 High/critical workflows receive a one-time approval link. The page displays the exact workflow plan, requires a browser-bound CSRF confirmation, expires after 24 hours, and invalidates the link after one decision. Anyone possessing the private link can approve or reject it, so it must not be shared. Approval is audited and bound to the frozen workflow version and plan hash.
