@@ -11,7 +11,8 @@
     "deploy": "cf deploy",
     "build": "cf build",
     "check": "npm run typecheck && npm test",
-    "db:migrate": "cf d1 migrations apply 8f9ed415-ed60-402e-9331-53d241577c7e"
+    "db:migrate": "cf d1 migrations apply 8f9ed415-ed60-402e-9331-53d241577c7e",
+    "benchmark:evaluate": "tsx scripts/evaluate-benchmark.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

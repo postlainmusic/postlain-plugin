@@ -39,6 +39,13 @@ export type BenchmarkTaskResult = {
   dimensions: RubricDimensionScore[];
   passedAutomatedChecks: boolean;
   evidenceRef?: string;
+  evaluation?: {
+    evaluatorId: string;
+    independent: boolean;
+    evaluatedAt: number;
+    artifactSha256: string;
+    attestationRef: string;
+  };
 };
 
 export type EvaluatedRubricScore = {
@@ -73,6 +80,7 @@ export type BenchmarkRunSummary = {
   duplicateTaskIds: string[];
   automatedFailures: string[];
   criticalDimensionFailures: string[];
+  unverifiedEvaluationTasks: string[];
 };
 
 const ALL_CATEGORIES: BenchmarkCategory[] = [
@@ -165,6 +173,7 @@ export function summarizeBenchmarkRun(
   const invalidTasks: string[] = [];
   const automatedFailures: string[] = [];
   const criticalDimensionFailures: string[] = [];
+  const unverifiedEvaluationTasks: string[] = [];
   const taskScores: number[] = [];
   const categories: CategorySummary[] = [];
   const dimensionTotals = Object.fromEntries(
@@ -193,6 +202,18 @@ export function summarizeBenchmarkRun(
       if (!hasTaskEvidence) {
         missingEvidenceCount += 1;
         missingEvidenceTasks.push(task.taskId);
+      }
+      const evaluation = task.evaluation;
+      if (
+        !evaluation ||
+        !evaluation.evaluatorId.trim() ||
+        evaluation.independent !== true ||
+        !Number.isFinite(evaluation.evaluatedAt) ||
+        evaluation.evaluatedAt <= 0 ||
+        !/^[a-f0-9]{64}$/i.test(evaluation.artifactSha256) ||
+        !evaluation.attestationRef.trim()
+      ) {
+        unverifiedEvaluationTasks.push(task.taskId);
       }
       if (!evaluated.valid) invalidTasks.push(task.taskId);
       for (const failure of evaluated.criticalDimensionFailures) {
@@ -255,7 +276,8 @@ export function summarizeBenchmarkRun(
       invalidTasks.length === 0 &&
       duplicateTaskIds.length === 0 &&
       automatedFailures.length === 0 &&
-      criticalDimensionFailures.length === 0,
+      criticalDimensionFailures.length === 0 &&
+      unverifiedEvaluationTasks.length === 0,
     distributionValid,
     categories,
     dimensionAverages,
@@ -263,6 +285,7 @@ export function summarizeBenchmarkRun(
     invalidTasks: [...new Set(invalidTasks)].sort(),
     duplicateTaskIds,
     automatedFailures: [...new Set(automatedFailures)].sort(),
-    criticalDimensionFailures
+    criticalDimensionFailures,
+    unverifiedEvaluationTasks: [...new Set(unverifiedEvaluationTasks)].sort()
   };
 }

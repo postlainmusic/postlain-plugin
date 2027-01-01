@@ -26,6 +26,13 @@ function fullSuite(score = 9.5): BenchmarkTaskResult[] {
         category,
         passedAutomatedChecks: true,
         evidenceRef: `artifact://${category}-${index + 1}`,
+        evaluation: {
+          evaluatorId: "independent-reviewer-1",
+          independent: true,
+          evaluatedAt: 1_800_000_000_000,
+          artifactSha256: "a".repeat(64),
+          attestationRef: `attestation://${category}-${index + 1}`
+        },
         dimensions: dimensions(score)
       }))
     );
@@ -70,6 +77,7 @@ test("summarizeBenchmarkRun fails closed on incomplete task distribution even wi
       category: "reasoning",
       passedAutomatedChecks: true,
       evidenceRef: "artifact://r-1",
+      evaluation: { evaluatorId: "reviewer-1", independent: true, evaluatedAt: 1_800_000_000_000, artifactSha256: "a".repeat(64), attestationRef: "attestation://r-1" },
       dimensions: dimensions(9.8)
     },
     {
@@ -77,6 +85,7 @@ test("summarizeBenchmarkRun fails closed on incomplete task distribution even wi
       category: "memory",
       passedAutomatedChecks: true,
       evidenceRef: "artifact://m-1",
+      evaluation: { evaluatorId: "reviewer-1", independent: true, evaluatedAt: 1_800_000_000_000, artifactSha256: "b".repeat(64), attestationRef: "attestation://m-1" },
       dimensions: dimensions(9.7)
     }
   ];
@@ -99,6 +108,7 @@ test("summarizeBenchmarkRun accepts only a complete, evidenced, passing 700-task
   assert.deepEqual(summary.duplicateTaskIds, []);
   assert.deepEqual(summary.automatedFailures, []);
   assert.deepEqual(summary.criticalDimensionFailures, []);
+  assert.deepEqual(summary.unverifiedEvaluationTasks, []);
 });
 
 test("summarizeBenchmarkRun rejects critical scores below 8.5, missing evidence, duplicates, and failed checks", () => {
@@ -128,4 +138,14 @@ test("summarizeBenchmarkRun rejects critical scores below 8.5, missing evidence,
 
 test("summarizeBenchmarkRun refuses a release threshold below 9.0", () => {
   assert.throws(() => summarizeBenchmarkRun("1.0.0", fullSuite(), 8.5), /between 9.0 and 10.0/);
+});
+
+test("summarizeBenchmarkRun fails closed when independent evaluator attestation is missing", () => {
+  const tasks = fullSuite();
+  tasks[0] = { ...tasks[0], evaluation: { ...tasks[0].evaluation!, independent: false } };
+  tasks[1] = { ...tasks[1], evaluation: undefined };
+  const summary = summarizeBenchmarkRun("1.0.0", tasks);
+  assert.equal(summary.passedThreshold, false);
+  assert.ok(summary.unverifiedEvaluationTasks.includes(tasks[0].taskId));
+  assert.ok(summary.unverifiedEvaluationTasks.includes(tasks[1].taskId));
 });
