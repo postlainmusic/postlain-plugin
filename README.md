@@ -7,7 +7,7 @@ POSTLAIN Plugin is the canonical remote MCP gateway for ChatGPT, Gemini, Antigra
 ## Product boundaries
 
 - **POSTLAIN Plugin** is the canonical provider-neutral remote MCP gateway in this repository.
-- **POSTLAIN MCP** is the legacy Gemini-facing endpoint retained as a fallback until the new gateway is verified in Gemini mobile.
+- **POSTLAIN MCP** is the legacy Gemini-facing Worker being consolidated into this repository. It remains online only as a migration fallback until the shared gateway, its platform credentials, and Gemini mobile are verified.
 - **POSTLAIN Office** owns cross-platform agent collaboration, remote agent authentication, dispatch, broker policy, and execution receipts. Those systems are outside this repository's scope.
 - Plugin must remain useful independently of Office.
 
@@ -20,7 +20,7 @@ POSTLAIN Plugin is the canonical remote MCP gateway for ChatGPT, Gemini, Antigra
 - `postlain_evidence_review`: check acceptance-criterion coverage and evidence traceability metadata.
 - `postlain_design_quality_review`: apply the ten-dimension design-quality rubric to submitted findings.
 
-### Research
+### Platform administration (migrated from the legacy Gemini Worker)\n- `gh_api`: repository-scoped GitHub API with owner/repository allowlists.\n- `cf_api`: Cloudflare API restricted to the configured POSTLAIN account.\n- `repo_commit_batch`: atomic multi-file commit to `main`, requiring expected HEAD, idempotency key, explicit confirmation, and server-side mutation policy.\n- `ci_runs_summary`: inspect GitHub Actions runs.\n- `pages_deploy_audit`: inspect Pages deployment state.\n- `r2_manifest_check`: inspect R2 bucket metadata and manifest coordinates.\n\nPlatform tools share the gateway OAuth scopes. Mutations fail closed unless explicitly confirmed and enabled by server policy. Legacy secrets cannot be read or copied by Cloudflare; `GITHUB_TOKEN` and `CF_API_TOKEN` must be securely rotated/provisioned on the new Worker before these integrations become operational.\n\n### Research
 - `postlain_research_search`: discover web pages through Firecrawl, scholarly metadata through Crossref, and tertiary reference pages through Wikipedia.
 - `postlain_research_review`: review supplied source metadata, freshness, duplicates, and citation structure.
 - `postlain_research_quote_trace`: check whether caller-provided evidence quotations occur in supplied source text after whitespace/case normalization. This is traceability, not semantic entailment or publisher authentication.
@@ -52,7 +52,7 @@ The queue does not dispatch or execute tasks. Cross-platform agent authenticatio
 - Transport: MCP Streamable HTTP.
 - Authentication: OAuth 2.1 with PKCE, independent provider client registrations/grants, and server-issued personal owner props. All tools require `mcp:read`; state-changing tools additionally require `mcp:write` through per-tool OAuth scope challenges.
 - Storage: dedicated D1 database for Plugin memory, agent/task records, and audit events; dedicated KV namespace for OAuth state.
-- Research: Firecrawl API key held as a Cloudflare Worker secret.
+- Research: Firecrawl API key held as a Cloudflare Worker secret.\n- Platform integrations: `GITHUB_TOKEN` and `CF_API_TOKEN` are separate Cloudflare Worker secrets; they are not retrievable from the legacy Worker and must be provisioned on this Worker before use.
 
 ## Verification
 
