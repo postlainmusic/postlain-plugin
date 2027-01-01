@@ -234,7 +234,7 @@ export async function fetchResearchSources(
     const url = safeHttpUrl(value);
     if (!url) throw new Error("Every source URL must be a valid HTTPS URL without embedded credentials.");
     const parsed = new URL(url);
-    if (/^(localhost|.*\\.local)$/i.test(parsed.hostname) || /^\\d{1,3}(\\.\\d{1,3}){3}$/.test(parsed.hostname)) {
+    if (/^(localhost|.*\.local)$/i.test(parsed.hostname) || /^\d{1,3}(\.\d{1,3}){3}$/.test(parsed.hostname) || parsed.hostname.startsWith("[")) {
       throw new Error("Local and IP-literal source URLs are not accepted.");
     }
     return url;

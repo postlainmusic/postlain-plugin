@@ -146,7 +146,7 @@ test("fetchResearchSources retrieves bounded page text with canonical provenance
     return new Response(JSON.stringify({
       success: true,
       data: {
-        markdown: "# Primary source\\nThe verified source passage.",
+        markdown: "# Primary source\nThe verified source passage.",
         metadata: {
           title: "Primary source",
           sourceURL: "https://example.org/canonical",
