@@ -46,6 +46,14 @@ async function digest(value: string): Promise<string> {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(bytes)].map((part) => part.toString(16).padStart(2, "0")).join("");
 }
+function normalizeStringSet(values: string[]): string[] {
+  return [...new Set(values.map((value) => value.trim()).filter(Boolean))].sort();
+}
+function sameAgentDefinition(existing: AgentRow, role: string, capabilities: string[]): boolean {
+  return existing.role === role &&
+    JSON.stringify(normalizeStringSet(JSON.parse(existing.capabilities_json) as string[])) ===
+    JSON.stringify(capabilities);
+}
 
 export class D1AgentTaskStore {
   constructor(private readonly db: D1Database) {}
@@ -55,19 +63,21 @@ export class D1AgentTaskStore {
   }): Promise<{ agent: AgentRecord; created: boolean }> {
     if (!ownerId.trim()) throw new Error("Authenticated owner is required.");
     const now = Date.now();
+    const name = input.name.trim();
+    const role = input.role.trim();
+    const capabilities = normalizeStringSet(input.capabilities);
     const existing = await this.db.prepare(
       "SELECT id, name, role, capabilities_json, status, created_at, updated_at FROM agents WHERE owner_id = ? AND name = ? LIMIT 1"
-    ).bind(ownerId, input.name.trim()).first<AgentRow>();
+    ).bind(ownerId, name).first<AgentRow>();
     if (existing) {
-      if (existing.role !== input.role.trim() ||
-          JSON.stringify(JSON.parse(existing.capabilities_json)) !== JSON.stringify(input.capabilities)) {
+      if (!sameAgentDefinition(existing, role, capabilities)) {
         throw new Error("An agent with this name already exists with different role or capabilities.");
       }
       return { agent: mapAgent(existing), created: false };
     }
     const row: AgentRow = {
-      id: input.id, name: input.name.trim(), role: input.role.trim(),
-      capabilities_json: JSON.stringify(input.capabilities), status: "registered",
+      id: input.id, name, role,
+      capabilities_json: JSON.stringify(capabilities), status: "registered",
       created_at: now, updated_at: now
     };
     try {
@@ -77,7 +87,7 @@ export class D1AgentTaskStore {
         ).bind(row.id, ownerId, row.name, row.role, row.capabilities_json, now, now),
         this.db.prepare(
           "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) VALUES (?, ?, 'agent.register', 'agent', ?, ?, 'success', ?)"
-        ).bind(crypto.randomUUID(), ownerId, row.id, await digest(JSON.stringify(input)), now)
+        ).bind(crypto.randomUUID(), ownerId, row.id, await digest(JSON.stringify({ name, role, capabilities })), now)
       ]);
       return { agent: mapAgent(row), created: true };
     } catch (error) {
@@ -86,8 +96,7 @@ export class D1AgentTaskStore {
       const raced = await this.db.prepare(
         "SELECT id, name, role, capabilities_json, status, created_at, updated_at FROM agents WHERE owner_id = ? AND name = ? LIMIT 1"
       ).bind(ownerId, row.name).first<AgentRow>();
-      if (raced && raced.role === row.role &&
-          JSON.stringify(JSON.parse(raced.capabilities_json)) === JSON.stringify(input.capabilities)) {
+      if (raced && sameAgentDefinition(raced, row.role, capabilities)) {
         return { agent: mapAgent(raced), created: false };
       }
       throw error;
@@ -102,14 +111,41 @@ export class D1AgentTaskStore {
     return (result.results ?? []).map(mapAgent);
   }
 
+
+  async setAgentStatus(ownerId: string, agentId: string, status: "registered" | "disabled"): Promise<{ agent: AgentRecord; changed: boolean }> {
+    if (!ownerId.trim()) throw new Error("Authenticated owner is required.");
+    const existing = await this.db.prepare(
+      "SELECT id, name, role, capabilities_json, status, created_at, updated_at FROM agents WHERE owner_id = ? AND id = ? LIMIT 1"
+    ).bind(ownerId, agentId).first<AgentRow>();
+    if (!existing) throw new Error("Agent was not found for this owner.");
+    if (existing.status === status) return { agent: mapAgent(existing), changed: false };
+    const now = Date.now();
+    const requestHash = await digest(JSON.stringify({ agentId, status }));
+    const results = await this.db.batch([
+      this.db.prepare(
+        "UPDATE agents SET status = ?, updated_at = ? WHERE owner_id = ? AND id = ? AND status != ?"
+      ).bind(status, now, ownerId, agentId, status),
+      this.db.prepare(
+        "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) SELECT ?, ?, 'agent.status_change', 'agent', ?, ?, 'success', ? WHERE changes() > 0"
+      ).bind(crypto.randomUUID(), ownerId, agentId, requestHash, now)
+    ]);
+    const updated = await this.db.prepare(
+      "SELECT id, name, role, capabilities_json, status, created_at, updated_at FROM agents WHERE owner_id = ? AND id = ? LIMIT 1"
+    ).bind(ownerId, agentId).first<AgentRow>();
+    if (!updated) throw new Error("Agent disappeared during status update.");
+    return { agent: mapAgent(updated), changed: Number(results[0]?.meta?.changes ?? 0) > 0 };
+  }
+
   async enqueueTask(ownerId: string, input: {
     id: string; title: string; description: string; role: string;
     assignedAgentId?: string; dependencies: string[]; idempotencyKey: string;
   }): Promise<{ task: AgentTaskRecord; created: boolean }> {
     if (!ownerId.trim()) throw new Error("Authenticated owner is required.");
+    const dependencies = normalizeStringSet(input.dependencies);
+    if (dependencies.includes(input.id)) throw new Error("A task cannot depend on itself.");
     const requestHash = await digest(JSON.stringify({
       title: input.title.trim(), description: input.description.trim(), role: input.role.trim(),
-      assignedAgentId: input.assignedAgentId ?? null, dependencies: [...input.dependencies]
+      assignedAgentId: input.assignedAgentId ?? null, dependencies
     }));
     const existing = await this.db.prepare(
       "SELECT id, title, description, role, assigned_agent_id, status, dependencies_json, idempotency_key, request_hash, created_at, updated_at FROM agent_tasks WHERE owner_id = ? AND idempotency_key = ? LIMIT 1"
@@ -128,7 +164,7 @@ export class D1AgentTaskStore {
     const row: TaskRow = {
       id: input.id, title: input.title.trim(), description: input.description.trim(),
       role: input.role.trim(), assigned_agent_id: input.assignedAgentId ?? null,
-      status: input.dependencies.length > 0 ? "blocked" : "queued", dependencies_json: JSON.stringify(input.dependencies),
+      status: dependencies.length > 0 ? "blocked" : "queued", dependencies_json: JSON.stringify(dependencies),
       idempotency_key: input.idempotencyKey, created_at: now, updated_at: now
     };
     try {
@@ -153,6 +189,32 @@ export class D1AgentTaskStore {
       }
       throw error;
     }
+  }
+
+
+  async cancelTask(ownerId: string, taskId: string): Promise<{ task: AgentTaskRecord; changed: boolean }> {
+    if (!ownerId.trim()) throw new Error("Authenticated owner is required.");
+    const existing = await this.db.prepare(
+      "SELECT id, title, description, role, assigned_agent_id, status, dependencies_json, idempotency_key, created_at, updated_at FROM agent_tasks WHERE owner_id = ? AND id = ? LIMIT 1"
+    ).bind(ownerId, taskId).first<TaskRow>();
+    if (!existing) throw new Error("Task was not found for this owner.");
+    if (existing.status === "cancelled") return { task: mapTask(existing), changed: false };
+    const now = Date.now();
+    const requestHash = await digest(JSON.stringify({ taskId, status: "cancelled" }));
+    const results = await this.db.batch([
+      this.db.prepare(
+        "UPDATE agent_tasks SET status = 'cancelled', updated_at = ? WHERE owner_id = ? AND id = ? AND status IN ('queued', 'blocked')"
+      ).bind(now, ownerId, taskId),
+      this.db.prepare(
+        "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) SELECT ?, ?, 'agent_task.cancel', 'agent_task', ?, ?, 'success', ? WHERE changes() > 0"
+      ).bind(crypto.randomUUID(), ownerId, taskId, requestHash, now)
+    ]);
+    const updated = await this.db.prepare(
+      "SELECT id, title, description, role, assigned_agent_id, status, dependencies_json, idempotency_key, created_at, updated_at FROM agent_tasks WHERE owner_id = ? AND id = ? LIMIT 1"
+    ).bind(ownerId, taskId).first<TaskRow>();
+    if (!updated) throw new Error("Task disappeared during cancellation.");
+    if (updated.status !== "cancelled") throw new Error("Task is no longer cancellable.");
+    return { task: mapTask(updated), changed: Number(results[0]?.meta?.changes ?? 0) > 0 };
   }
 
   async listTasks(ownerId: string, limit = 100): Promise<AgentTaskRecord[]> {

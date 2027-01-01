@@ -20,11 +20,12 @@ class FakeD1 {
   firstRow: Record<string, unknown> | null = null;
   firstRows: Array<Record<string, unknown> | null> = [];
   batchError?: Error;
+  batchResults: Array<{ meta?: { changes?: number } }> = [];
   prepare(sql: string) { return new FakeStatement(sql, this); }
   async batch(statements: FakeStatement[]) {
     this.batches.push(statements.map((s) => ({ sql: s.sql, values: s.values })));
     if (this.batchError) throw this.batchError;
-    return [];
+    return this.batchResults as D1Result[];
   }
 }
 
@@ -153,6 +154,55 @@ test("enqueueTask converges concurrent matching idempotency retries on the commi
   });
   assert.equal(result.created, false);
   assert.equal(result.task.id, "task-winner");
+});
+
+
+test("registerAgent treats capability order as an equivalent definition", async () => {
+  const db = new FakeD1();
+  db.firstRow = {
+    id: "agent-1", name: "Researcher", role: "research",
+    capabilities_json: '["web-search","citation-review"]', status: "registered",
+    created_at: 10, updated_at: 10
+  };
+  const result = await new D1AgentTaskStore(db as unknown as D1Database).registerAgent(
+    "owner-a", { id: "agent-new", name: "Researcher", role: "research", capabilities: ["citation-review", "web-search"] }
+  );
+  assert.equal(result.created, false);
+  assert.equal(result.agent.id, "agent-1");
+});
+
+test("setAgentStatus is owner-scoped and writes an audit event only for a state change", async () => {
+  const db = new FakeD1();
+  const registered = {
+    id: "agent-1", name: "Researcher", role: "research",
+    capabilities_json: '["web-search"]', status: "registered" as const,
+    created_at: 10, updated_at: 10
+  };
+  const disabled = { ...registered, status: "disabled" as const, updated_at: 20 };
+  db.firstRows = [registered, disabled];
+  db.batchResults = [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
+  const result = await new D1AgentTaskStore(db as unknown as D1Database).setAgentStatus("owner-a", "agent-1", "disabled");
+  assert.equal(result.changed, true);
+  assert.equal(result.agent.status, "disabled");
+  assert.match(db.batches[0][0].sql, /owner_id = \? AND id = \?/);
+  assert.match(db.batches[0][1].sql, /WHERE changes\(\) > 0/);
+});
+
+test("cancelTask is owner-scoped, conditional, and audited", async () => {
+  const db = new FakeD1();
+  const queued = {
+    id: "task-1", title: "Review", description: "Review", role: "reviewer",
+    assigned_agent_id: null, status: "queued" as const, dependencies_json: "[]",
+    idempotency_key: "request-1", created_at: 10, updated_at: 10
+  };
+  const cancelled = { ...queued, status: "cancelled" as const, updated_at: 20 };
+  db.firstRows = [queued, cancelled];
+  db.batchResults = [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
+  const result = await new D1AgentTaskStore(db as unknown as D1Database).cancelTask("owner-a", "task-1");
+  assert.equal(result.changed, true);
+  assert.equal(result.task.status, "cancelled");
+  assert.match(db.batches[0][0].sql, /status IN \('queued', 'blocked'\)/);
+  assert.match(db.batches[0][1].sql, /WHERE changes\(\) > 0/);
 });
 
 test("listTasks filters by authenticated owner", async () => {

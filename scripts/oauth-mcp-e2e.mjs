@@ -260,56 +260,78 @@ for (let index = 0; index < calls.length; index += 1) {
   }
 }
 
-// Persistent agent registry and task queue production round-trip.
+// Persistent agent registry and task queue lifecycle round-trip.
 const e2eSuffix = randomBytes(8).toString("hex");
 const agentName = "Production E2E Agent " + e2eSuffix;
-const registered = await rpc("tools/call", {
-  name: "postlain_agent_register",
-  arguments: { name: agentName, role: "e2e-verifier", capabilities: ["production-round-trip"] }
-}, 20);
-assert.notEqual(registered.isError, true, "agent_register returned isError");
-const registeredPayload = JSON.parse(registered.content.find((item) => item.type === "text")?.text || "{}");
-assert.equal(registeredPayload.created, true, "agent_register did not create a fresh agent");
-const agentId = registeredPayload.agent?.id;
-assert.ok(agentId, "agent_register did not return an agent id");
-assert.equal(registeredPayload.executionAuthorized, false, "registry must not imply execution authorization");
+let agentId;
+let taskId;
+try {
+  const registered = await rpc("tools/call", {
+    name: "postlain_agent_register",
+    arguments: { name: agentName, role: "e2e-verifier", capabilities: ["production-round-trip"] }
+  }, 20);
+  assert.notEqual(registered.isError, true, "agent_register returned isError");
+  const registeredPayload = JSON.parse(registered.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(registeredPayload.created, true, "agent_register did not create a fresh agent");
+  agentId = registeredPayload.agent?.id;
+  assert.ok(agentId, "agent_register did not return an agent id");
+  assert.equal(registeredPayload.executionAuthorized, false, "registry must not imply execution authorization");
 
-const taskInput = {
-  title: "Production queue round-trip " + e2eSuffix,
-  description: "Temporary task created by authenticated production E2E; it must remain queued and must not execute.",
-  role: "e2e-verifier",
-  assignedAgentId: agentId,
-  dependencies: [],
-  idempotencyKey: "production-e2e-" + e2eSuffix
-};
-const enqueued = await rpc("tools/call", {
-  name: "postlain_task_enqueue",
-  arguments: taskInput
-}, 21);
-assert.notEqual(enqueued.isError, true, "task_enqueue returned isError");
-const enqueuedPayload = JSON.parse(enqueued.content.find((item) => item.type === "text")?.text || "{}");
-assert.equal(enqueuedPayload.created, true, "task_enqueue did not create a fresh task");
-assert.equal(enqueuedPayload.task?.status, "queued", "task was not queued");
-assert.equal(enqueuedPayload.dispatched, false, "enqueue must not claim dispatch");
-const taskId = enqueuedPayload.task?.id;
-assert.ok(taskId, "task_enqueue did not return a task id");
+  const taskInput = {
+    title: "Production queue round-trip " + e2eSuffix,
+    description: "Temporary task created by authenticated production E2E; it must remain queued and must not execute.",
+    role: "e2e-verifier",
+    assignedAgentId: agentId,
+    dependencies: [],
+    idempotencyKey: "production-e2e-" + e2eSuffix
+  };
+  const enqueued = await rpc("tools/call", {
+    name: "postlain_task_enqueue",
+    arguments: taskInput
+  }, 21);
+  assert.notEqual(enqueued.isError, true, "task_enqueue returned isError");
+  const enqueuedPayload = JSON.parse(enqueued.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(enqueuedPayload.created, true, "task_enqueue did not create a fresh task");
+  assert.equal(enqueuedPayload.task?.status, "queued", "task was not queued");
+  assert.equal(enqueuedPayload.dispatched, false, "enqueue must not claim dispatch");
+  taskId = enqueuedPayload.task?.id;
+  assert.ok(taskId, "task_enqueue did not return a task id");
 
-const retried = await rpc("tools/call", {
-  name: "postlain_task_enqueue",
-  arguments: taskInput
-}, 22);
-const retriedPayload = JSON.parse(retried.content.find((item) => item.type === "text")?.text || "{}");
-assert.equal(retriedPayload.created, false, "idempotent retry created a duplicate task");
-assert.equal(retriedPayload.task?.id, taskId, "idempotent retry returned a different task");
+  const retried = await rpc("tools/call", {
+    name: "postlain_task_enqueue",
+    arguments: taskInput
+  }, 22);
+  const retriedPayload = JSON.parse(retried.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(retriedPayload.created, false, "idempotent retry created a duplicate task");
+  assert.equal(retriedPayload.task?.id, taskId, "idempotent retry returned a different task");
 
-const agentListAfter = await rpc("tools/call", { name: "postlain_agent_list", arguments: {} }, 23);
-const agentListPayload = JSON.parse(agentListAfter.content.find((item) => item.type === "text")?.text || "{}");
-assert.ok(agentListPayload.agents?.some((agent) => agent.id === agentId), "agent list did not return the registered agent");
+  const agentListAfter = await rpc("tools/call", { name: "postlain_agent_list", arguments: {} }, 23);
+  const agentListPayload = JSON.parse(agentListAfter.content.find((item) => item.type === "text")?.text || "{}");
+  assert.ok(agentListPayload.agents?.some((agent) => agent.id === agentId), "agent list did not return the registered agent");
 
-const taskListAfter = await rpc("tools/call", { name: "postlain_task_list", arguments: { limit: 200 } }, 24);
-const taskListPayload = JSON.parse(taskListAfter.content.find((item) => item.type === "text")?.text || "{}");
-assert.ok(taskListPayload.tasks?.some((task) => task.id === taskId), "task list did not return the enqueued task");
-assert.equal(taskListPayload.execution, "not_performed", "task queue inspection overstated execution");
+  const taskListAfter = await rpc("tools/call", { name: "postlain_task_list", arguments: { limit: 200 } }, 24);
+  const taskListPayload = JSON.parse(taskListAfter.content.find((item) => item.type === "text")?.text || "{}");
+  assert.ok(taskListPayload.tasks?.some((task) => task.id === taskId), "task list did not return the enqueued task");
+  assert.equal(taskListPayload.execution, "not_performed", "task queue inspection overstated execution");
+} finally {
+  if (taskId) {
+    const cancelled = await rpc("tools/call", { name: "postlain_task_cancel", arguments: { taskId } }, 25);
+    assert.notEqual(cancelled.isError, true, "task_cancel returned isError");
+    const payload = JSON.parse(cancelled.content.find((item) => item.type === "text")?.text || "{}");
+    assert.equal(payload.task?.status, "cancelled", "E2E task was not cancelled");
+    assert.equal(payload.remoteExecutionStopped, false, "task cancellation overstated remote execution control");
+  }
+  if (agentId) {
+    const disabled = await rpc("tools/call", {
+      name: "postlain_agent_set_status",
+      arguments: { agentId, status: "disabled" }
+    }, 26);
+    assert.notEqual(disabled.isError, true, "agent_set_status returned isError");
+    const payload = JSON.parse(disabled.content.find((item) => item.type === "text")?.text || "{}");
+    assert.equal(payload.agent?.status, "disabled", "E2E agent was not disabled");
+    assert.equal(payload.remoteAgentContacted, false, "agent status update overstated remote contact");
+  }
+}
 
 const research = await rpc("tools/call", {
   name: "postlain_research_search",
@@ -389,7 +411,7 @@ console.log(JSON.stringify({
     "research_review_citation_round_trip",
     "live_firecrawl_web_source_discovery",
     "memory_remember_recall_forget_round_trip",
-    "agent_register_enqueue_idempotent_retry_and_list_round_trip"
+    "agent_registry_task_queue_lifecycle_and_cleanup"
   ],
   protocolVersion,
   tools: names

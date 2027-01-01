@@ -95,3 +95,9 @@ Keep tool names and schemas backward-compatible where possible. If a breaking ch
 - `postlain_task_list`: lists the owner's durable task queue.
 - Tasks with dependencies are stored as `blocked`; tasks without dependencies are `queued`.
 - No task is dispatched or executed by these tools. Remote agent authentication, credential issuance, claim leases, execution receipts, cancellation races, and recovery remain unimplemented.
+
+
+### Agent registry and task lifecycle
+- `postlain_agent_set_status`: enable or disable an owner-managed registry record. This changes local registry availability only and does not authenticate or contact a remote agent.
+- `postlain_task_cancel`: cancel an owner-scoped task while queued or blocked. Cancellation is audited; it does not claim to stop remote execution.
+- Production E2E creates a uniquely named temporary agent/task, verifies idempotent enqueue, then cancels the task and disables the agent in a `finally` cleanup path. Audit events remain as content-free operation records.

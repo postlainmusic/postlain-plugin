@@ -53,7 +53,8 @@ function createServer() {
           "Live web search through Firecrawl plus scholarly/reference discovery through Crossref and Wikipedia",
           "Owner-scoped persistent memory MCP tools backed by the production D1 repository",
           "Deterministic agent task decomposition, dependency waves, and write-ownership conflict checks",
-          "Owner-scoped persistent agent registry and idempotent task queue with audit events"
+          "Owner-scoped persistent agent registry and idempotent task queue with audit events",
+          "Owner-scoped agent status management and task cancellation with audit receipts"
         ],
         not_operational_yet: [
           "Independent full-text claim verification and publisher authentication",
@@ -327,6 +328,25 @@ function createServer() {
     );
 
     server.registerTool(
+      "postlain_agent_set_status",
+      {
+        title: "Set Agent Status",
+        description: "Enable or disable an owner-managed registry record. This changes registry availability only; it does not authenticate or contact a remote agent.",
+        inputSchema: z.object({
+          agentId: z.string().trim().min(1).max(128),
+          status: z.enum(["registered", "disabled"])
+        })
+      },
+      async ({ agentId, status }) => {
+        const result = await agentTaskStore.setAgentStatus(ownerId, agentId, status);
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify({ ...result, remoteAgentContacted: false }, null, 2) }],
+          structuredContent: { ...result, remoteAgentContacted: false }
+        };
+      }
+    );
+
+    server.registerTool(
       "postlain_agent_list",
       {
         title: "List Registered Agents",
@@ -364,6 +384,22 @@ function createServer() {
         return {
           content: [{ type: "text" as const, text: JSON.stringify({ ...result, dispatched: false }, null, 2) }],
           structuredContent: { ...result, dispatched: false }
+        };
+      }
+    );
+
+    server.registerTool(
+      "postlain_task_cancel",
+      {
+        title: "Cancel a Queued Task",
+        description: "Cancel an owner-scoped task while it is queued or blocked. Cancellation is audited and does not imply that remote execution was stopped.",
+        inputSchema: z.object({ taskId: z.string().trim().min(1).max(128) })
+      },
+      async ({ taskId }) => {
+        const result = await agentTaskStore.cancelTask(ownerId, taskId);
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify({ ...result, remoteExecutionStopped: false }, null, 2) }],
+          structuredContent: { ...result, remoteExecutionStopped: false }
         };
       }
     );
