@@ -92,7 +92,7 @@ test("searchFirecrawl normalizes web results and records provenance without leak
         url: "https://example.org/research",
         title: "Research page",
         description: "A useful source excerpt.",
-        markdown: "# Research page\\nFull body evidence text.",
+        markdown: "# Research page\nFull body evidence text.",
         metadata: { siteName: "Example Research", publishedTime: "2026-12-20T00:00:00Z" }
       }] }
     }), { status: 200, headers: { "content-type": "application/json" } });
