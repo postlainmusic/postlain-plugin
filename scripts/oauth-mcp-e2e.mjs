@@ -663,6 +663,17 @@ try {
   assert.equal(executedPayload.receipts.length, 1);
   assert.equal(executedPayload.receipts[0].result.agent.status, "disabled");
 
+  const retriedExecution = await rpc("tools/call", {
+    name: "postlain_workflow_execute",
+    arguments: { workflowId: highRiskId }
+  }, 78);
+  assert.notEqual(retriedExecution.isError, true, "idempotent workflow execution retry failed");
+  const retriedExecutionPayload = JSON.parse(retriedExecution.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(retriedExecutionPayload.workflow.workflow.status, "verifying");
+  assert.equal(retriedExecutionPayload.receipts.length, 1);
+  assert.equal(retriedExecutionPayload.receipts[0].actionId, executedPayload.receipts[0].actionId);
+  assert.equal(retriedExecutionPayload.receipts[0].result.agent.status, "disabled");
+
   const completedActionWorkflow = await rpc("tools/call", {
     name: "postlain_workflow_transition",
     arguments: {
@@ -693,6 +704,15 @@ try {
   assert.equal(finalActionPayload.workflow.status, "completed");
   assert.equal(finalActionPayload.actions[0].status, "succeeded");
   assert.equal(finalActionPayload.evidence[0].method, "plugin_action_receipt");
+
+  const completedExecutionRetry = await rpc("tools/call", {
+    name: "postlain_workflow_execute",
+    arguments: { workflowId: highRiskId }
+  }, 79);
+  assert.notEqual(completedExecutionRetry.isError, true, "completed workflow execution replay failed");
+  const completedExecutionRetryPayload = JSON.parse(completedExecutionRetry.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(completedExecutionRetryPayload.workflow.workflow.status, "completed");
+  assert.equal(completedExecutionRetryPayload.receipts.length, 1);
 
 const research = await rpc("tools/call", {
   name: "postlain_research_search",
@@ -776,7 +796,8 @@ console.log(JSON.stringify({
     "agent_registry_task_queue_lifecycle_and_cleanup",
     "persistent_workflow_lifecycle_and_evidence_round_trip",
     "high_risk_workflow_one_time_browser_bound_approval_round_trip",
-    "approved_plugin_native_action_execution_with_durable_receipt"
+    "approved_plugin_native_action_execution_with_durable_receipt",
+    "workflow_execution_retry_and_completed_replay_idempotency"
   ],
   protocolVersion,
   tools: names
