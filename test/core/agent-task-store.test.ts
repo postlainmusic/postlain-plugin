@@ -119,3 +119,13 @@ test("listTasks filters by authenticated owner", async () => {
   assert.match(db.calls[0].sql, /owner_id = \?/);
   assert.equal(db.calls[0].values[0], "owner-a");
 });
+
+test("enqueueTask keeps dependent tasks blocked until a scheduler resolves dependencies", async () => {
+  const db = new FakeD1();
+  const result = await new D1AgentTaskStore(db as unknown as D1Database).enqueueTask("owner-a", {
+    id: "task-dependent", title: "Verify", description: "Wait for research",
+    role: "reviewer", dependencies: ["research-task"], idempotencyKey: "request-dependent"
+  });
+  assert.equal(result.task.status, "blocked");
+  assert.equal(db.batches[0][0].values[6], "blocked");
+});
