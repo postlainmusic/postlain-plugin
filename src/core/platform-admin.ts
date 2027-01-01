@@ -153,8 +153,7 @@ export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unk
 export async function ciRunsSummary(env: PlatformEnv, args: Record<string, unknown> = {}) {
   const owner = env.GITHUB_OWNER || "postlainmusic";
   const repo = String(args.repo || "postlain_official_website");
-  const allowlist = String(env.ALLOWED_REPOS || "postlain-plugin,postlain_official_website,postlain-finance,postlain-office,postlain-mcp").split(",").map((item) => item.trim());
-  if (!allowlist.includes(repo)) throw new Error("Repository is not in the server-side allowlist.");
+
   const perPage = Math.max(1, Math.min(20, Number(args.per_page || 5)));
   const response = await github(env, "GET", `/repos/${owner}/${repo}/actions/runs`, { per_page: perPage });
   if (!response.ok) return { ok: false, status: response.status, error: response.data };
