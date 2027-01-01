@@ -20,7 +20,17 @@ POSTLAIN Plugin is the canonical remote MCP gateway for ChatGPT, Gemini, Antigra
 - `postlain_evidence_review`: check acceptance-criterion coverage and evidence traceability metadata.
 - `postlain_design_quality_review`: apply the ten-dimension design-quality rubric to submitted findings.
 
-### Platform administration (migrated from the legacy Gemini Worker)\n- `gh_api`: repository-scoped GitHub API with owner/repository allowlists.\n- `cf_api`: Cloudflare API restricted to the configured POSTLAIN account.\n- `repo_commit_batch`: atomic multi-file commit to `main`, requiring expected HEAD, idempotency key, explicit confirmation, and server-side mutation policy.\n- `ci_runs_summary`: inspect GitHub Actions runs.\n- `pages_deploy_audit`: inspect Pages deployment state.\n- `r2_manifest_check`: inspect R2 bucket metadata and manifest coordinates.\n\nPlatform tools share the gateway OAuth scopes. Mutations fail closed unless explicitly confirmed and enabled by server policy. Legacy secrets cannot be read or copied by Cloudflare; `GITHUB_TOKEN` and `CF_API_TOKEN` must be securely rotated/provisioned on the new Worker before these integrations become operational.\n\n### Research
+### Platform administration (consolidated from the legacy Gemini Worker)
+- `gh_api`: full GitHub API access to every repository and branch permitted by the connected GitHub token.
+- `cf_api`: full Cloudflare API access within the configured account, permitted by the connected Cloudflare token.
+- `repo_commit_batch`: atomic multi-file commits to any branch in any repository the GitHub token can access. Expected HEAD and idempotency keys protect against stale and duplicate writes.
+- `ci_runs_summary`: inspect GitHub Actions runs for any accessible repository.
+- `pages_deploy_audit`: inspect Pages deployment state.
+- `r2_manifest_check`: inspect R2 bucket metadata and manifest coordinates.
+
+Platform tools use the gateway OAuth write scope and the connected platform tokens. There is no application-level repository allowlist, branch allowlist, or per-mutation confirmation gate. Effective access is determined by the permissions of the GitHub and Cloudflare tokens configured as Worker secrets.
+
+### Research
 - `postlain_research_search`: discover web pages through Firecrawl, scholarly metadata through Crossref, and tertiary reference pages through Wikipedia.
 - `postlain_research_review`: review supplied source metadata, freshness, duplicates, and citation structure.
 - `postlain_research_quote_trace`: check whether caller-provided evidence quotations occur in supplied source text after whitespace/case normalization. This is traceability, not semantic entailment or publisher authentication.
