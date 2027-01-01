@@ -150,7 +150,7 @@ test("consent rejects missing or already-consumed provider-bound state", async (
   assert.equal(second.status, 400);
   const diagnostic = await second.text();
   assert.match(diagnostic, /browser-bound consent check rejected this request/i);
-  assert.doesNotMatch(diagnostic, /browser-bound/);
+  assert.doesNotMatch(diagnostic, /__Host-oauth-consent-test=browser-bound/);
 });
 
 test("posted scope fields cannot change the provider-stored requested scopes", async () => {
