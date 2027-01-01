@@ -27,7 +27,7 @@ ChatGPT custom MCP setup is initiated on the web. Do not promise that a new conn
 2. Complete the OAuth authorization and verify tool discovery.
 3. Open Gemini mobile and test the same connected app.
 
-Keep the existing `postlain-mcp` connection available as a fallback until the new endpoint is confirmed working in Gemini mobile. Do not delete the old connection as part of setup. Gemini custom-app availability can depend on account, region, language, and rollout eligibility.
+Keep the existing `postlain-mcp` connection available as a fallback until the shared gateway has the required platform credentials and is confirmed working in Gemini mobile. Do not delete the old connection as part of setup. Gemini custom-app availability can depend on account, region, language, and rollout eligibility.
 
 ### Antigravity
 
@@ -60,7 +60,7 @@ Use the OAuth flow presented by the client. If the installed Antigravity version
 - Clients normally discover tools with `tools/list`. Clients that cache tool definitions may need their own refresh/reconnect action after a tool-schema change. Do not claim instant refresh on every client.
 - The current gateway exposes a static tool registry and does not advertise `listChanged` or implement the 2026-07-28 `subscriptions/listen` notification stream. Do not claim live tool-list push updates yet. For compatible deployments, keep the endpoint and existing tool contracts stable; clients that cache changed schemas may need their own refresh/reconnect action. Implement notifications only after the server supports the negotiated subscription flow.
 - Maintain provider compatibility tests for OAuth discovery, PKCE, callback redirect, token exchange, MCP initialize, tools/list, and a representative tool call.
-- Keep `postlain-mcp` online until Gemini mobile verification is recorded against the new gateway. Retiring it is a separate release action, not an automatic side effect of deploying this repository.
+- The target canonical domain is `https://mcp.postlain.com/mcp`. It currently belongs to the legacy Worker, so do not switch metadata or DNS until the new Worker has the required platform secrets and Gemini mobile has passed verification.\n- Keep `postlain-mcp` online until Gemini mobile verification is recorded against the new gateway. Retiring it is a separate release action, not an automatic side effect of deploying this repository.
 
 ## Protocol compatibility
 
