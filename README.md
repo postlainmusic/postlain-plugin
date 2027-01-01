@@ -99,3 +99,6 @@ These are deterministic review/planning tools. They do not edit repositories, ex
 - `postlain_workflow_evidence_add`: attach evidence to acceptance criteria before completion.
 
 High/critical workflows remain in `awaiting_approval` until a dedicated human approval surface exists. The `executing` state records workflow progress only; it does not execute external actions.
+
+
+High/critical workflows receive a one-time approval link. The page displays the exact workflow plan, requires a browser-bound CSRF confirmation, expires after 24 hours, and invalidates the link after one decision. Anyone possessing the private link can approve or reject it, so it must not be shared. Approval is audited and bound to the frozen workflow version and plan hash.

@@ -15,6 +15,7 @@ import { D1AgentTaskStore } from "./core/agent-task-store";
 import { resolveMemoryOwnerId } from "./auth/memory-identity";
 import { OwnerAuthorizationHandler } from "./auth/owner";
 import { D1WorkflowStore } from "./core/workflow-store";
+import { handleWorkflowApprovalRequest } from "./core/workflow-approval";
 
 import { planCodeChange, validatePatchBoundaries } from "./core/coding";
 import { buildDebugPlan } from "./core/debugging";
@@ -657,9 +658,14 @@ function createServer() {
       },
       async ({ idempotencyKey, ...input }) => {
         const result = await workflowStore.create(ownerId, input, idempotencyKey);
+        const { approvalToken, ...publicResult } = result;
+        const approvalUrl = approvalToken
+          ? new URL(`/workflow-approval/${approvalToken}`, (env as unknown as Env).MCP_RESOURCE).toString()
+          : undefined;
+        const payload = { ...publicResult, ...(approvalUrl ? { approvalUrl } : {}) };
         return {
-          content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
-          structuredContent: result
+          content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+          structuredContent: payload
         };
       }
     );
@@ -1003,7 +1009,7 @@ const mcpHandler = createMcpHandler(createServer, {
   legacy: "stateless"
 });
 
-export default new OAuthProvider<Env>({
+const oauthProvider = new OAuthProvider<Env>({
   apiRoute: ["/mcp"],
   apiHandler: {
     fetch(request: Request, workerEnv: Env, ctx: ExecutionContext): Promise<Response> {
@@ -1022,3 +1028,13 @@ export default new OAuthProvider<Env>({
     authorization_servers: [new URL((env as unknown as Env).MCP_RESOURCE).origin]
   }
 });
+
+export default {
+  fetch(request: Request, workerEnv: Env, ctx: ExecutionContext): Promise<Response> {
+    const pathname = new URL(request.url).pathname;
+    if (pathname.startsWith("/workflow-approval/")) {
+      return handleWorkflowApprovalRequest(request, workerEnv.MEMORY_DB);
+    }
+    return oauthProvider.fetch(request, workerEnv, ctx);
+  }
+};

@@ -575,6 +575,7 @@ try {
   const workflowListPayload = JSON.parse(workflowList.content.find((item) => item.type === "text")?.text || "{}");
   assert.ok(workflowListPayload.workflows.some((item) => item.id === workflowId));
 
+  const highRiskSuffix = randomBytes(8).toString("hex");
   const highRiskWorkflow = await rpc("tools/call", {
     name: "postlain_workflow_create",
     arguments: {
@@ -583,16 +584,48 @@ try {
       constraints: [],
       acceptanceCriteria: ["Human approval is required"],
       riskLevel: "critical",
-      idempotencyKey: "production-e2e-high-risk-v1"
+      idempotencyKey: "production-e2e-high-risk-" + highRiskSuffix
     }
   }, 71);
   assert.notEqual(highRiskWorkflow.isError, true);
   const highRiskPayload = JSON.parse(highRiskWorkflow.content.find((item) => item.type === "text")?.text || "{}");
   const highRiskId = highRiskPayload.workflow?.workflow?.id;
+  const approvalUrl = highRiskPayload.approvalUrl;
   assert.ok(highRiskId);
-  assert.ok(["awaiting_approval", "cancelled"].includes(highRiskPayload.workflow.workflow.status));
-  assert.equal(highRiskPayload.workflow.requiresHumanApproval, highRiskPayload.workflow.workflow.status === "awaiting_approval");
-  assert.ok(["pending", "revoked"].includes(highRiskPayload.workflow.approvals?.[0]?.decision));
+  assert.equal(highRiskPayload.workflow.workflow.status, "awaiting_approval");
+  assert.equal(highRiskPayload.workflow.requiresHumanApproval, true);
+  assert.equal(highRiskPayload.workflow.approvals?.[0]?.decision, "pending");
+  assert.ok(approvalUrl, "High-risk workflow did not return a one-time approval URL");
+
+  const approvalPageResponse = await request(approvalUrl);
+  expectStatus(approvalPageResponse, 200, "one-time workflow approval page");
+  const approvalHtml = await approvalPageResponse.text();
+  assert.match(approvalHtml, /POSTLAIN workflow approval/i);
+  assert.match(approvalHtml, /Anyone who possesses this private link/i);
+  const approvalCsrf = extractInput(approvalHtml, "csrf");
+  const approvalDecision = await request(approvalUrl, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      decision: "approved",
+      reason: "Production E2E browser-bound approval protocol test.",
+      csrf: approvalCsrf
+    })
+  });
+  expectStatus(approvalDecision, 200, "one-time workflow approval decision");
+  assert.match(await approvalDecision.text(), /Workflow approved/);
+
+  const replayedApproval = await request(approvalUrl);
+  expectStatus(replayedApproval, 410, "one-time approval link replay protection");
+
+  const approvedWorkflow = await rpc("tools/call", {
+    name: "postlain_workflow_get",
+    arguments: { workflowId: highRiskId }
+  }, 72);
+  const approvedWorkflowPayload = JSON.parse(approvedWorkflow.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(approvedWorkflowPayload.workflow.status, "approved");
+  assert.equal(approvedWorkflowPayload.approvals?.[0]?.decision, "approved");
+  assert.equal(approvedWorkflowPayload.approvals?.[0]?.approverId, "owner-link-holder");
 
   const highRiskCancel = await rpc("tools/call", {
     name: "postlain_workflow_transition",
@@ -600,10 +633,10 @@ try {
       workflowId: highRiskId,
       expectedVersion: 1,
       targetStatus: "cancelled",
-      reason: "E2E cleanup of the pending high-risk workflow.",
-      idempotencyKey: "cancel-pending-v1"
+      reason: "E2E cleanup after approval link protocol test.",
+      idempotencyKey: "cancel-approved-" + highRiskSuffix
     }
-  }, 72);
+  }, 73);
   assert.notEqual(highRiskCancel.isError, true);
 
 const research = await rpc("tools/call", {

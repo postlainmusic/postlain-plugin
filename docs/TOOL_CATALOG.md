@@ -131,3 +131,7 @@ These tools expose deterministic engineering helpers as MCP capabilities. They a
 - `postlain_workflow_evidence_add`: attach idempotent evidence records to a workflow in verification.
 - High/critical workflows are persisted in `awaiting_approval` with a pending approval record. They cannot advance to execution because a separate human approval surface is not yet implemented.
 - Workflow lifecycle state is durable, but entering the `executing` stage does not execute external actions. Evidence references are caller-supplied and not independently authenticated.
+
+
+### Human approval link
+High/critical workflow creation returns a private, one-time approval URL. The approval page binds the decision to the frozen workflow version and plan hash, uses a browser-bound CSRF nonce, expires after 24 hours, and invalidates the token after approval or rejection. Possession of the private link grants decision authority; it must not be shared.
