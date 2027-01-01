@@ -1,4 +1,4 @@
-type PlatformEnv = {
+export type PlatformEnv = {
   TOKEN_GITHUB?: string;
   GITHUB_TOKEN?: string;
   CF_API_TOKEN?: string;
