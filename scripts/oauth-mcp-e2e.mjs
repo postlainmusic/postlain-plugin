@@ -163,16 +163,21 @@ if (initResponse.headers.get("content-type")?.includes("text/event-stream")) {
 assert.ok(initPayload.result?.protocolVersion, "MCP initialize response missing protocolVersion");
 protocolVersion = initPayload.result.protocolVersion;
 
-// List and invoke all five production tools
+// List and invoke all authenticated production tools
 const list = await rpc("tools/list", {}, 2);
 const names = (list.tools || []).map((tool) => tool.name).sort();
 const expected = [
+  "postlain_agent_list",
+  "postlain_agent_orchestration_plan",
+  "postlain_agent_register",
   "postlain_capabilities",
   "postlain_design_quality_review",
   "postlain_evidence_review",
   "postlain_harness_review",
   "postlain_research_review",
   "postlain_research_search",
+  "postlain_task_enqueue",
+  "postlain_task_list",
   "postlain_workflow_plan",
   "postlain_memory_remember",
   "postlain_memory_recall",
@@ -182,6 +187,12 @@ assert.deepEqual(names, expected, "MCP tool inventory mismatch");
 
 const calls = [
   ["postlain_capabilities", {}],
+  ["postlain_agent_list", {}],
+  ["postlain_task_list", { limit: 10 }],
+  ["postlain_agent_orchestration_plan", { tasks: [
+    { id: "research", role: "researcher", ownedPaths: ["docs/research"], dependencies: [] },
+    { id: "review", role: "reviewer", ownedPaths: ["docs/review"], dependencies: ["research"] }
+  ] }],
   ["postlain_harness_review", {
     objective: "Verify production MCP tool execution.",
     scope: ["Run an authenticated deterministic review."],
