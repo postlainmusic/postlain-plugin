@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  classifyWorkflowActionClaim,
+  WORKFLOW_ACTION_LEASE_MS,
+  WORKFLOW_ACTION_MAX_ATTEMPTS
+} from "../../src/core/workflow-executor";
+
+test("workflow action claim preflight distinguishes succeeded, exhausted, leased and reclaimable actions", () => {
+  const now = 50_000;
+  assert.equal(classifyWorkflowActionClaim({ status: "succeeded", attemptCount: 1, leaseExpiresAt: null }, now), "already_succeeded");
+  assert.equal(classifyWorkflowActionClaim({ status: "failed", attemptCount: WORKFLOW_ACTION_MAX_ATTEMPTS, leaseExpiresAt: null }, now), "attempts_exhausted");
+  assert.equal(classifyWorkflowActionClaim({ status: "running", attemptCount: 1, leaseExpiresAt: now + 1 }, now), "lease_active");
+  assert.equal(classifyWorkflowActionClaim({ status: "running", attemptCount: 1, leaseExpiresAt: now }, now), "claimable");
+  assert.equal(classifyWorkflowActionClaim({ status: "failed", attemptCount: 2, leaseExpiresAt: null }, now), "claimable");
+});
+
+test("workflow action lease duration and retry limit are explicit bounded constants", () => {
+  assert.equal(WORKFLOW_ACTION_LEASE_MS, 60_000);
+  assert.equal(WORKFLOW_ACTION_MAX_ATTEMPTS, 3);
+});

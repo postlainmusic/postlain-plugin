@@ -40,6 +40,26 @@ function safeError(error: unknown): string {
   return value.replace(/(token|secret|authorization|password)\s*[:=]\s*\S+/gi, "$1=[redacted]").slice(0, 1000);
 }
 
+
+export const WORKFLOW_ACTION_MAX_ATTEMPTS = 3;
+export const WORKFLOW_ACTION_LEASE_MS = 60_000;
+
+export type WorkflowActionClaimDecision = "already_succeeded" | "attempts_exhausted" | "lease_active" | "claimable";
+
+/** Pure preflight for the atomic D1 lease claim. D1's conditional UPDATE remains authoritative. */
+export function classifyWorkflowActionClaim(input: {
+  status: ActionRow["status"];
+  attemptCount: number;
+  leaseExpiresAt: number | null;
+}, now: number): WorkflowActionClaimDecision {
+  if (input.status === "succeeded") return "already_succeeded";
+  if (input.attemptCount >= WORKFLOW_ACTION_MAX_ATTEMPTS) return "attempts_exhausted";
+  if (input.status === "running" && input.leaseExpiresAt !== null && input.leaseExpiresAt > now) {
+    return "lease_active";
+  }
+  return "claimable";
+}
+
 export class D1WorkflowExecutor {
   constructor(
     private readonly db: D1Database,
@@ -101,13 +121,21 @@ export class D1WorkflowExecutor {
       };
     }
     const now = Date.now();
-    if (current.attempt_count >= 3 && current.status !== "running") {
+    const decision = classifyWorkflowActionClaim({
+      status: current.status,
+      attemptCount: current.attempt_count,
+      leaseExpiresAt: current.lease_expires_at
+    }, Date.now());
+    if (decision === "attempts_exhausted") {
       return { error: "Action exhausted its three execution attempts." };
+    }
+    if (decision === "lease_active") {
+      return { error: "Action is already leased by another execution." };
     }
     const leaseToken = randomToken();
     const claim = await this.db.prepare(
-      "UPDATE workflow_actions SET status = 'running', lease_token = ?, lease_expires_at = ?, attempt_count = attempt_count + 1, updated_at = ? WHERE owner_id = ? AND workflow_id = ? AND id = ? AND attempt_count < 3 AND (status IN ('queued', 'failed') OR (status = 'running' AND lease_expires_at <= ?))"
-    ).bind(leaseToken, now + 60_000, now, ownerId, workflowId, action.id, now).run();
+      "UPDATE workflow_actions SET status = 'running', lease_token = ?, lease_expires_at = ?, attempt_count = attempt_count + 1, updated_at = ? WHERE owner_id = ? AND workflow_id = ? AND id = ? AND attempt_count < ? AND (status IN ('queued', 'failed') OR (status = 'running' AND lease_expires_at <= ?))"
+    ).bind(leaseToken, now + WORKFLOW_ACTION_LEASE_MS, now, ownerId, workflowId, action.id, WORKFLOW_ACTION_MAX_ATTEMPTS, now).run();
     if (Number(claim.meta.changes ?? 0) === 0) {
       const latest = await this.readAction(ownerId, workflowId, action.id);
       if (latest.status === "succeeded" && latest.result_json) {
