@@ -123,9 +123,7 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     const approvedScopes = [...new Set(form.getAll("scope").map(String))]
       .filter((scope) => requestedScopes.has(scope));
     if (approvedScopes.length === 0) {
-      return page("Invalid authorization", "<p>No requested access was approved. Return to ChatGPT and start again.</p>", 400, {
-        "set-cookie": clearScopeCookie
-      });
+      return page("Invalid authorization", "<p>No requested access was approved. Return to ChatGPT and start again.</p>", 400);
     }
 
     const approved = await oauth.approveConsent(request, handle, { scope: approvedScopes });
