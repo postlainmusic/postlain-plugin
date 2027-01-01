@@ -48,7 +48,7 @@ function safePath(value: unknown): string {
 
 function buildUrl(origin: string, path: string, query?: unknown): string {
   const base = origin.endsWith("/") ? origin : origin + "/";
-  const url = new URL(path.replace(/^\\/+/, ""), base);
+  const url = new URL(path.replace(/^\/+/, ""), base);
   if (query && typeof query === "object" && !Array.isArray(query)) {
     for (const [key, value] of Object.entries(query as Record<string, unknown>)) {
       if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
