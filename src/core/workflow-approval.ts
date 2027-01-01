@@ -54,10 +54,22 @@ function htmlResponse(status: number, body: string, setCookie?: string): Respons
 }
 function approvalPage(record: ApprovalContextRow, nonce: string): string {
   const plan = JSON.parse(record.plan_json) as {
-    input?: { objective?: string; deliverable?: string; constraints?: string[]; acceptanceCriteria?: string[] };
+    input?: {
+      objective?: string; deliverable?: string; constraints?: string[]; acceptanceCriteria?: string[];
+      actions?: Array<Record<string, unknown>>;
+    };
   };
   const input = plan.input ?? {};
   const list = (items: string[] | undefined) => (items ?? []).map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+  const actionSummary = (action: Record<string, unknown>): string => {
+    const type = String(action.type ?? "unknown");
+    if (type === "agent.register") return `Register agent ${String(action.name ?? "")} (role: ${String(action.role ?? "")}; capabilities: ${Array.isArray(action.capabilities) ? action.capabilities.join(", ") : ""})`;
+    if (type === "agent.set_status") return `Set agent ${String(action.agentId ?? "")} status to ${String(action.status ?? "")}`;
+    if (type === "task.enqueue") return `Enqueue task ${String(action.title ?? "")} (role: ${String(action.role ?? "")}; assigned agent: ${String(action.assignedAgentId ?? "unassigned")})`;
+    if (type === "task.cancel") return `Cancel task ${String(action.taskId ?? "")}`;
+    return `Unknown action type: ${type}`;
+  };
+  const actions = (input.actions ?? []).map((action) => `<li>${escapeHtml(actionSummary(action))}</li>`).join("");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>POSTLAIN workflow approval</title>
@@ -74,6 +86,7 @@ button.reject{background:white;color:#171717;margin-left:8px}textarea{box-sizing
 <div class="warning"><strong>Review before approving.</strong> Anyone who possesses this private link can approve or reject this workflow. Do not share it.</div>
 <h2>Objective</h2><p>${escapeHtml(input.objective ?? record.objective)}</p>
 <h2>Deliverable</h2><p>${escapeHtml(input.deliverable ?? record.deliverable)}</p>
+<h2>Requested actions</h2><ol>${actions || "<li>No executable actions specified.</li>"}</ol>
 <p><strong>Risk:</strong> ${escapeHtml(record.risk_level)} · <strong>Workflow:</strong> ${escapeHtml(record.workflow_id)}</p>
 <h2>Constraints</h2><ul>${list(input.constraints)}</ul>
 <h2>Acceptance criteria</h2><ul>${list(input.acceptanceCriteria)}</ul>

@@ -72,7 +72,7 @@ export type WorkflowEvidence = {
   criterion: string;
   summary: string;
   sourceReference: string;
-  method: "automated_test" | "manual_inspection" | "external_confirmation" | "other";
+  method: "automated_test" | "manual_inspection" | "external_confirmation" | "plugin_action_receipt" | "other";
   independent: boolean;
   submittedBy: string;
   createdAt: number;

@@ -623,6 +623,8 @@ try {
   const approvalHtml = await approvalPageResponse.text();
   assert.match(approvalHtml, /POSTLAIN workflow approval/i);
   assert.match(approvalHtml, /Anyone who possesses this private link/i);
+  assert.match(approvalHtml, new RegExp(executionAgentId));
+  assert.match(approvalHtml, /disabled/);
   const approvalCsrf = extractInput(approvalHtml, "csrf");
   const approvalDecision = await request(approvalUrl, {
     method: "POST",
