@@ -172,17 +172,14 @@ export async function searchFirecrawl(query: string, apiKey: string, limit = 5):
   if (body.length > 2_000_000) throw new Error("Firecrawl response exceeded the size limit");
   const payload = JSON.parse(body) as {
     success?: boolean;
-    data?: Array<{
-      url?: string;
-      title?: string;
-      description?: string;
-      markdown?: string;
-      metadata?: { title?: string; description?: string; sourceURL?: string; publishedTime?: string; siteName?: string };
-    }>;
+    data?: Array<{ url?: string; title?: string; description?: string; markdown?: string; metadata?: { title?: string; description?: string; sourceURL?: string; publishedTime?: string; siteName?: string } }> | {
+      web?: Array<{ url?: string; title?: string; description?: string; markdown?: string; metadata?: { title?: string; description?: string; sourceURL?: string; publishedTime?: string; siteName?: string } }>;
+    };
   };
   if (payload.success === false) throw new Error("Firecrawl search reported an unsuccessful response");
+  const rows = Array.isArray(payload.data) ? payload.data : payload.data?.web ?? [];
   const results: ResearchResult[] = [];
-  for (const item of payload.data ?? []) {
+  for (const item of rows) {
     const sourceUrl = safeHttpUrl(item.url ?? item.metadata?.sourceURL);
     const title = cleanText(item.title ?? item.metadata?.title, 500);
     if (!sourceUrl || !title) continue;
