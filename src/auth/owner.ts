@@ -51,15 +51,10 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       "<button class='secondary' type='submit' name='decision' value='deny'>Cancel</button></form>" +
       "<small>This approval is tied to this browser and can only be used once.</small>";
 
-    const headers = new Headers(consent.headers);
-    // ChatGPT may host the consent screen in a cross-site embedded browser context.
-    // Lax cookies are withheld on that context's POST. Keep the provider's random,
-    // HttpOnly, __Host- browser binding, but make it a partitioned third-party cookie.
-    const consentCookie = headers.get("set-cookie");
-    if (consentCookie) {
-      headers.set("set-cookie", consentCookie.replace(/;\s*SameSite=Lax\b/i, "; SameSite=None; Partitioned"));
-    }
-    return page("Connect POSTLAIN Plugin", body, 200, headers);
+    // Preserve the OAuth provider's browser-binding cookie unchanged. Its consent
+    // page is explicitly non-frameable, so the authorization form POST is same-site;
+    // changing it to a partitioned third-party cookie can break browser continuity.
+    return page("Connect POSTLAIN Plugin", body, 200, consent.headers);
   } catch (error) {
     const redirectTo = (error as { redirectTo?: string }).redirectTo;
     if (redirectTo) return Response.redirect(redirectTo, 302);
