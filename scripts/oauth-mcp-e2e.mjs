@@ -371,7 +371,7 @@ const calls = [
       publisher: "GitHub",
       sourceType: "official",
       retrievedAt: Date.now(),
-      contentHash: "e2e-fixture"
+      contentHash: "e".repeat(64)
     }],
     claims: [{
       id: "claim-1",
