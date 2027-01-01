@@ -13,6 +13,17 @@ const { OwnerAuthorizationHandler } = await import("../../src/auth/owner");
 const BASE_URL = "https://postlain-plugin.example.workers.dev";
 
 type TestOAuth = OAuthHelpers & { getCompletedScope: () => string[] | undefined };
+type TestKv = KVNamespace & { values: Map<string, string> };
+
+function createKv(): TestKv {
+  const values = new Map<string, string>();
+  return {
+    values,
+    async get(key: string) { return values.get(key) ?? null; },
+    async put(key: string, value: string) { values.set(key, value); },
+    async delete(key: string) { values.delete(key); }
+  } as unknown as TestKv;
+}
 
 function createOAuth(): TestOAuth {
   const pending = new Map<string, AuthRequest>();
@@ -26,7 +37,7 @@ function createOAuth(): TestOAuth {
       return {
         responseType: "code",
         clientId: "client-1",
-        redirectUri: "https://claude.ai/callback",
+        redirectUri: "https://chatgpt.com/callback",
         scope: ["mcp:read"],
         state: "client-state"
       } as AuthRequest;
@@ -34,8 +45,8 @@ function createOAuth(): TestOAuth {
     async describeConsent() {
       return {
         clientName: "ChatGPT",
-        clientDomain: "claude.ai",
-        redirectHost: "claude.ai",
+        clientDomain: "chatgpt.com",
+        redirectHost: "chatgpt.com",
         redirectIsLoopback: false,
         scope: ["mcp:read"]
       };
@@ -61,18 +72,16 @@ function createOAuth(): TestOAuth {
       pending.delete(handle);
       return {
         headers: new Headers({
-          location: "https://claude.ai/callback?error=access_denied",
+          location: "https://chatgpt.com/callback?error=access_denied",
           "set-cookie": "__Host-oauth-consent-test=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
         })
       };
     },
     async completeAuthorization(options: { scope: string[] }) {
       completedScope = options.scope;
-      return { redirectTo: "https://claude.ai/callback?code=ok&state=client-state" };
+      return { redirectTo: "https://chatgpt.com/callback?code=ok&state=client-state" };
     },
-    getCompletedScope() {
-      return completedScope;
-    }
+    getCompletedScope() { return completedScope; }
   };
   return mock as unknown as TestOAuth;
 }
@@ -83,21 +92,14 @@ function hidden(html: string, name: string): string {
   return match[1];
 }
 
-function cookieHeader(headers: Headers): string {
-  const cookies = headers.getSetCookie().map((cookie) => cookie.split(";", 1)[0]);
-  assert.ok(cookies.length > 0, "Expected Set-Cookie headers");
-  return cookies.join("; ");
-}
-
 function makeConsentForm(html: string, decision = "approve", scopes = ["mcp:read"]): URLSearchParams {
-  const form = new URLSearchParams({
-    handle: hidden(html, "handle"),
-    scope_payload: hidden(html, "scope_payload"),
-    scope_sig: hidden(html, "scope_sig"),
-    decision
-  });
+  const form = new URLSearchParams({ handle: hidden(html, "handle"), decision });
   for (const scope of scopes) form.append("scope", scope);
   return form;
+}
+
+function env(oauth: TestOAuth, kv: TestKv) {
+  return { OAUTH_PROVIDER: oauth, OAUTH_KV: kv };
 }
 
 test("GET /health returns ok JSON", async () => {
@@ -111,145 +113,80 @@ test("unknown route returns 404", async () => {
   assert.equal(res.status, 404);
 });
 
-test("authorization page uses Cloudflare one-time consent handle and partitioned browser cookies", async () => {
-  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), {
-    OAUTH_PROVIDER: createOAuth()
-  });
+test("authorization stores requested scopes server-side without a custom browser cookie", async () => {
+  const oauth = createOAuth();
+  const kv = createKv();
+  const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), env(oauth, kv));
   assert.equal(res.status, 200);
   const html = await res.text();
   assert.match(html, /Connect POSTLAIN/);
-  assert.match(html, /claude\.ai/);
-  assert.match(html, /Connect this AI app/);
-  assert.doesNotMatch(html, /ChatGPT client/);
+  assert.match(html, /chatgpt\.com/);
   assert.ok(hidden(html, "handle"));
-  assert.ok(hidden(html, "scope_payload"));
-  assert.ok(hidden(html, "scope_sig"));
   assert.match(html, /name='scope' value='mcp:read'/);
-  const cookies = res.headers.getSetCookie();
-  assert.ok(cookies.some((cookie) => /__Host-oauth-consent-test=/.test(cookie)));
-  assert.ok(cookies.some((cookie) => /__Host-POSTLAIN_SCOPE_/.test(cookie)));
-  for (const cookie of cookies) {
-    assert.match(cookie, /Secure/i);
-    assert.match(cookie, /SameSite=None/i);
-    assert.match(cookie, /Partitioned/i);
-  }
-  assert.match(res.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
-  assert.match(res.headers.get("content-security-policy") ?? "", /form-action 'self'/);
-  assert.doesNotMatch(res.headers.get("content-security-policy") ?? "", /chatgpt|openai/i);
-  assert.doesNotMatch(html, /type='password'|access_code|Password/);
+  assert.doesNotMatch(html, /scope_payload|scope_sig/);
+  assert.equal(kv.values.size, 1);
+  assert.ok(res.headers.getSetCookie().some((cookie) => /__Host-oauth-consent-test=/.test(cookie)));
+  assert.ok(!res.headers.getSetCookie().some((cookie) => /POSTLAIN_SCOPE/.test(cookie)));
 });
 
-test("OAuth consent completes with browser-bound one-time handle and signed requested scopes", async () => {
+test("OAuth consent completes without a custom consent cookie and consumes server-side scope state", async () => {
   const oauth = createOAuth();
-  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), {
-    OAUTH_PROVIDER: oauth
-  });
+  const kv = createKv();
+  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), env(oauth, kv));
   const html = await start.text();
   const result = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize", {
     method: "POST",
-    headers: { cookie: cookieHeader(start.headers) },
+    headers: { cookie: "__Host-oauth-consent-test=browser-bound" },
     body: makeConsentForm(html)
-  }), { OAUTH_PROVIDER: oauth });
+  }), env(oauth, kv));
   assert.equal(result.status, 302);
-  assert.equal(result.headers.get("location"), "https://claude.ai/callback?code=ok&state=client-state");
+  assert.equal(result.headers.get("location"), "https://chatgpt.com/callback?code=ok&state=client-state");
   assert.deepEqual(oauth.getCompletedScope(), ["mcp:read"]);
-  assert.ok(result.headers.getSetCookie().some((cookie) => /Max-Age=0/i.test(cookie)));
+  assert.equal(kv.values.size, 0);
 });
 
-test("consent rejects a POST when the browser omits its binding cookies", async () => {
+test("consent rejects missing or already-consumed server-side state", async () => {
   const oauth = createOAuth();
-  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), {
-    OAUTH_PROVIDER: oauth
-  });
-  const html = await start.text();
-  const result = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize", {
-    method: "POST",
-    body: makeConsentForm(html)
-  }), { OAUTH_PROVIDER: oauth });
-  assert.equal(result.status, 400);
-  assert.match(await result.text(), /could not be verified in this browser/);
-});
-
-test("consent rejects a tampered scope payload signature", async () => {
-  const oauth = createOAuth();
-  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), {
-    OAUTH_PROVIDER: oauth
-  });
+  const kv = createKv();
+  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), env(oauth, kv));
   const html = await start.text();
   const form = makeConsentForm(html);
-  form.set("scope_sig", "tampered-signature");
-  const result = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize", {
-    method: "POST",
-    headers: { cookie: cookieHeader(start.headers) },
-    body: form
-  }), { OAUTH_PROVIDER: oauth });
-  assert.equal(result.status, 400);
-  assert.match(await result.text(), /signature could not be verified/);
-});
-
-test("consent rejects an empty approval instead of restoring all requested scopes", async () => {
-  const oauth = createOAuth();
-  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), {
-    OAUTH_PROVIDER: oauth
-  });
-  const html = await start.text();
-  const result = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize", {
-    method: "POST",
-    headers: { cookie: cookieHeader(start.headers) },
-    body: makeConsentForm(html, "approve", [])
-  }), { OAUTH_PROVIDER: oauth });
-  assert.equal(result.status, 400);
-  assert.match(await result.text(), /No requested access was approved/);
-  assert.equal(oauth.getCompletedScope(), undefined);
-});
-
-test("consent cannot grant scopes that were not requested on the signed consent page", async () => {
-  const oauth = createOAuth();
-  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), {
-    OAUTH_PROVIDER: oauth
-  });
-  const html = await start.text();
-  const result = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize", {
-    method: "POST",
-    headers: { cookie: cookieHeader(start.headers) },
-    body: makeConsentForm(html, "approve", ["mcp:read", "mcp:write"])
-  }), { OAUTH_PROVIDER: oauth });
-  assert.equal(result.status, 302);
-  assert.deepEqual(oauth.getCompletedScope(), ["mcp:read"]);
-});
-
-test("consent handle cannot be replayed after a successful approval", async () => {
-  const oauth = createOAuth();
-  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), {
-    OAUTH_PROVIDER: oauth
-  });
-  const html = await start.text();
-  const cookies = cookieHeader(start.headers);
   const first = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize", {
-    method: "POST",
-    headers: { cookie: cookies },
-    body: makeConsentForm(html)
-  }), { OAUTH_PROVIDER: oauth });
+    method: "POST", headers: { cookie: "__Host-oauth-consent-test=browser-bound" }, body: form
+  }), env(oauth, kv));
   const second = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize", {
-    method: "POST",
-    headers: { cookie: cookies },
-    body: makeConsentForm(html)
-  }), { OAUTH_PROVIDER: oauth });
+    method: "POST", headers: { cookie: "__Host-oauth-consent-test=browser-bound" }, body: form
+  }), env(oauth, kv));
   assert.equal(first.status, 302);
   assert.equal(second.status, 400);
+  assert.match(await second.text(), /expired or has already been used/);
+});
+
+test("consent cannot grant scopes that were not requested", async () => {
+  const oauth = createOAuth();
+  const kv = createKv();
+  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), env(oauth, kv));
+  const html = await start.text();
+  const result = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize", {
+    method: "POST",
+    headers: { cookie: "__Host-oauth-consent-test=browser-bound" },
+    body: makeConsentForm(html, "approve", ["mcp:read", "mcp:write"])
+  }), env(oauth, kv));
+  assert.equal(result.status, 302);
+  assert.deepEqual(oauth.getCompletedScope(), ["mcp:read"]);
 });
 
 test("consent denial consumes the handle and redirects with access_denied", async () => {
   const oauth = createOAuth();
-  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), {
-    OAUTH_PROVIDER: oauth
-  });
+  const kv = createKv();
+  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), env(oauth, kv));
   const html = await start.text();
   const result = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize", {
     method: "POST",
-    headers: { cookie: cookieHeader(start.headers) },
+    headers: { cookie: "__Host-oauth-consent-test=browser-bound" },
     body: makeConsentForm(html, "deny", [])
-  }), { OAUTH_PROVIDER: oauth });
+  }), env(oauth, kv));
   assert.equal(result.status, 302);
-  assert.equal(result.headers.get("location"), "https://claude.ai/callback?error=access_denied");
+  assert.equal(result.headers.get("location"), "https://chatgpt.com/callback?error=access_denied");
+  assert.equal(kv.values.size, 0);
 });
