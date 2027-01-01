@@ -73,6 +73,22 @@ function createServer() {
         product: "POSTLAIN Plugin",
         version: "0.1.0",
         status: "foundation",
+        connector: {
+          endpoint: (env as unknown as Env).MCP_RESOURCE,
+          transport: "MCP Streamable HTTP",
+          authentication: "OAuth 2.1 authorization code with PKCE",
+          clientRegistration: {
+            preferred: "OAuth Client ID Metadata Documents (CIMD)",
+            compatibilityFallback: "Dynamic Client Registration (DCR)"
+          },
+          ownerModel: "Single personal owner identity with independent OAuth client registrations and grants per provider."
+        },
+        compatibility: {
+          testedProtocolVersions: ["2025-06-18"],
+          toolRegistry: "static",
+          listChangedNotifications: false,
+          updatePolicy: "Stable endpoint and backward-compatible tool contracts. Clients that cache changed schemas may need a tool refresh or reconnect."
+        },
         implemented: [
           "Deterministic Harness review for task readiness and required gates",
           "Structured workflow planning",

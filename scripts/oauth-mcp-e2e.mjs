@@ -410,6 +410,18 @@ for (let index = 0; index < calls.length; index += 1) {
   }
 }
 
+const capabilityCall = await rpc("tools/call", {
+  name: "postlain_capabilities",
+  arguments: {}
+}, 101);
+assert.notEqual(capabilityCall.isError, true, "postlain_capabilities returned isError");
+const capabilityPayload = JSON.parse(capabilityCall.content.find((item) => item.type === "text")?.text || "{}");
+assert.equal(capabilityPayload.connector?.endpoint, RESOURCE, "capability endpoint does not match the deployed MCP resource");
+assert.equal(capabilityPayload.connector?.authentication, "OAuth 2.1 authorization code with PKCE");
+assert.equal(capabilityPayload.connector?.clientRegistration?.preferred, "OAuth Client ID Metadata Documents (CIMD)");
+assert.equal(capabilityPayload.compatibility?.toolRegistry, "static");
+assert.equal(capabilityPayload.compatibility?.listChangedNotifications, false);
+
 // Persistent agent registry and task queue lifecycle round-trip.
 const e2eSuffix = randomBytes(8).toString("hex");
 const agentName = "Production E2E Agent " + e2eSuffix;
