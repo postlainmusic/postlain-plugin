@@ -64,6 +64,14 @@ Use the OAuth flow presented by the client. If the installed Antigravity version
 
 ## Protocol compatibility
 
+- Current production E2E verifies the 2025-06-18 MCP protocol flow, OAuth PKCE, DCR registration compatibility, tool discovery, and authenticated calls.
+- The server has CIMD enabled in its OAuth provider configuration; provider-specific CIMD onboarding still needs end-to-end verification.
+- MCP 2026-07-28 prefers CIMD and retains DCR only as a backwards-compatibility fallback.
+- MCP 2026-07-28 makes tool-change notifications opt-in through `subscriptions/listen`. A server should only declare `tools.listChanged` and send `notifications/tools/list_changed` when it implements that subscription behavior.
+- Existing connector registrations remain pointed at the same stable HTTPS endpoint. A backward-compatible Worker deployment does not require deleting and re-adding a connector.
+
+## Security model
+
 - HTTPS only; OAuth 2.1 authorization code flow with PKCE.
 - Separate OAuth client registrations and grants per AI provider.
 - Server-issued owner identity; never accept owner identity from tool input.
@@ -72,6 +80,12 @@ Use the OAuth flow presented by the client. If the installed Antigravity version
 - No shared long-lived bearer secret in provider configuration.
 - No credentials in source, URLs, prompts, tool output, or logs.
 - Revocation and provider disconnect remain scoped to the relevant OAuth client/grant.
+
+## Protocol references
+
+- [MCP Authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+- [MCP Client Registration](https://modelcontextprotocol.org/specification/2026-07-28/basic/authorization/client-registration)
+- [MCP Tools and list-change notifications](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
 
 ## Acceptance checklist
 
