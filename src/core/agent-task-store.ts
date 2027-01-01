@@ -70,15 +70,28 @@ export class D1AgentTaskStore {
       capabilities_json: JSON.stringify(input.capabilities), status: "registered",
       created_at: now, updated_at: now
     };
-    await this.db.batch([
-      this.db.prepare(
-        "INSERT INTO agents (id, owner_id, name, role, capabilities_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'registered', ?, ?)"
-      ).bind(row.id, ownerId, row.name, row.role, row.capabilities_json, now, now),
-      this.db.prepare(
-        "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) VALUES (?, ?, 'agent.register', 'agent', ?, ?, 'success', ?)"
-      ).bind(crypto.randomUUID(), ownerId, row.id, await digest(JSON.stringify(input)), now)
-    ]);
-    return { agent: mapAgent(row), created: true };
+    try {
+      await this.db.batch([
+        this.db.prepare(
+          "INSERT INTO agents (id, owner_id, name, role, capabilities_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'registered', ?, ?)"
+        ).bind(row.id, ownerId, row.name, row.role, row.capabilities_json, now, now),
+        this.db.prepare(
+          "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) VALUES (?, ?, 'agent.register', 'agent', ?, ?, 'success', ?)"
+        ).bind(crypto.randomUUID(), ownerId, row.id, await digest(JSON.stringify(input)), now)
+      ]);
+      return { agent: mapAgent(row), created: true };
+    } catch (error) {
+      // A concurrent identical registration may win the owner/name unique constraint.
+      // Re-read before failing so safe retries converge on the single persisted identity.
+      const raced = await this.db.prepare(
+        "SELECT id, name, role, capabilities_json, status, created_at, updated_at FROM agents WHERE owner_id = ? AND name = ? LIMIT 1"
+      ).bind(ownerId, row.name).first<AgentRow>();
+      if (raced && raced.role === row.role &&
+          JSON.stringify(JSON.parse(raced.capabilities_json)) === JSON.stringify(input.capabilities)) {
+        return { agent: mapAgent(raced), created: false };
+      }
+      throw error;
+    }
   }
 
   async listAgents(ownerId: string): Promise<AgentRecord[]> {
@@ -118,16 +131,28 @@ export class D1AgentTaskStore {
       status: input.dependencies.length > 0 ? "blocked" : "queued", dependencies_json: JSON.stringify(input.dependencies),
       idempotency_key: input.idempotencyKey, created_at: now, updated_at: now
     };
-    await this.db.batch([
-      this.db.prepare(
-        "INSERT INTO agent_tasks (id, owner_id, title, description, role, assigned_agent_id, status, dependencies_json, idempotency_key, request_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(row.id, ownerId, row.title, row.description, row.role, row.assigned_agent_id, row.status,
-        row.dependencies_json, row.idempotency_key, requestHash, now, now),
-      this.db.prepare(
-        "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) VALUES (?, ?, 'agent_task.enqueue', 'agent_task', ?, ?, 'success', ?)"
-      ).bind(crypto.randomUUID(), ownerId, row.id, requestHash, now)
-    ]);
-    return { task: mapTask(row), created: true };
+    try {
+      await this.db.batch([
+        this.db.prepare(
+          "INSERT INTO agent_tasks (id, owner_id, title, description, role, assigned_agent_id, status, dependencies_json, idempotency_key, request_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        ).bind(row.id, ownerId, row.title, row.description, row.role, row.assigned_agent_id, row.status,
+          row.dependencies_json, row.idempotency_key, requestHash, now, now),
+        this.db.prepare(
+          "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) VALUES (?, ?, 'agent_task.enqueue', 'agent_task', ?, ?, 'success', ?)"
+        ).bind(crypto.randomUUID(), ownerId, row.id, requestHash, now)
+      ]);
+      return { task: mapTask(row), created: true };
+    } catch (error) {
+      // D1's unique owner/idempotency-key constraint arbitrates concurrent retries.
+      // If another request committed the same payload, return its canonical task.
+      const raced = await this.db.prepare(
+        "SELECT id, title, description, role, assigned_agent_id, status, dependencies_json, idempotency_key, request_hash, created_at, updated_at FROM agent_tasks WHERE owner_id = ? AND idempotency_key = ? LIMIT 1"
+      ).bind(ownerId, input.idempotencyKey).first<TaskRow & { request_hash: string }>();
+      if (raced && raced.request_hash === requestHash) {
+        return { task: mapTask(raced), created: false };
+      }
+      throw error;
+    }
   }
 
   async listTasks(ownerId: string, limit = 100): Promise<AgentTaskRecord[]> {
