@@ -804,6 +804,7 @@ assert.notEqual(fetchedQuoteTrace.isError, true, "quote trace against fetched so
 const fetchedQuoteTracePayload = JSON.parse(fetchedQuoteTrace.content.find((item) => item.type === "text")?.text || "{}");
 assert.equal(fetchedQuoteTracePayload.results?.[0]?.status, "quote_found", "retrieved source text was not traceable");
 
+const externalRunKey = randomBytes(8).toString("hex");
 const externalWorkflowCreated = await rpc("tools/call", {
   name: "postlain_workflow_create",
   arguments: {
@@ -826,7 +827,7 @@ const externalWorkflowCreated = await rpc("tools/call", {
       }
     ],
     riskLevel: "low",
-    idempotencyKey: "production-e2e-external-platform-reads-v2"
+    idempotencyKey: "production-e2e-external-platform-reads-" + externalRunKey
   }
 }, 90);
 assert.notEqual(externalWorkflowCreated.isError, true, "external platform workflow creation failed: " + JSON.stringify(externalWorkflowCreated.content));
@@ -840,7 +841,7 @@ const externalApproved = await rpc("tools/call", {
     expectedVersion: externalWorkflowPayload.workflow.workflow.version,
     targetStatus: "approved",
     reason: "Approve the bounded read-only platform metadata requests.",
-    idempotencyKey: "production-e2e-external-platform-approve-v2"
+    idempotencyKey: "production-e2e-external-platform-approve-" + externalRunKey
   }
 }, 91);
 assert.notEqual(externalApproved.isError, true, "external platform workflow approval transition failed");
@@ -852,10 +853,15 @@ assert.notEqual(externalExecuted.isError, true, "external platform workflow exec
 const externalExecutedPayload = JSON.parse(externalExecuted.content.find((item) => item.type === "text")?.text || "{}");
 assert.equal(externalExecutedPayload.externalActionExecuted, true, "external action execution was not reported");
 assert.equal(externalExecutedPayload.receipts?.length, 2, "both platform actions must produce durable receipts");
-assert.equal(externalExecutedPayload.receipts?.[0]?.result?.ok, true, "GitHub API read did not succeed");
-assert.equal(externalExecutedPayload.receipts?.[0]?.result?.status, 200, "GitHub API read did not return HTTP 200");
-assert.equal(externalExecutedPayload.receipts?.[1]?.result?.ok, true, "Cloudflare API read did not succeed");
-assert.equal(externalExecutedPayload.receipts?.[1]?.result?.status, 200, "Cloudflare API read did not return HTTP 200");
+const githubReadReceipt = externalExecutedPayload.receipts.find((receipt) => receipt.type === "github.api");
+const cloudflareReadReceipt = externalExecutedPayload.receipts.find((receipt) => receipt.type === "cloudflare.api");
+assert.equal(githubReadReceipt?.result?.ok, true, "GitHub API read did not succeed");
+assert.equal(githubReadReceipt?.result?.status, 200, "GitHub API read did not return HTTP 200");
+assert.equal(githubReadReceipt?.result?.data?.full_name, "postlainmusic/postlain-plugin", "GitHub token did not return the expected repository");
+assert.equal(cloudflareReadReceipt?.result?.ok, true, "Cloudflare API read did not succeed");
+assert.equal(cloudflareReadReceipt?.result?.status, 200, "Cloudflare API read did not return HTTP 200");
+assert.equal(cloudflareReadReceipt?.result?.data?.success, true, "Cloudflare API reported an unsuccessful request");
+assert.equal(cloudflareReadReceipt?.result?.data?.result?.id, "5da953b3d1c0e1c733cf2285f8e7ab39", "Cloudflare token did not return the expected account");
 
 
 const memoryKey = "production-e2e-" + randomBytes(8).toString("hex");
@@ -918,6 +924,9 @@ console.log(JSON.stringify({
     "all_foundation_and_engineering_tools_called",
     "research_review_citation_round_trip",
     "live_firecrawl_web_source_discovery",
+    "firecrawl_source_fetch_with_sha256_provenance",
+    "quote_trace_against_retrieved_source_text",
+    "approved_github_and_cloudflare_api_read_execution_with_durable_receipts",
     "memory_remember_recall_forget_round_trip",
     "agent_registry_task_queue_lifecycle_and_cleanup",
     "persistent_workflow_lifecycle_and_evidence_round_trip",
