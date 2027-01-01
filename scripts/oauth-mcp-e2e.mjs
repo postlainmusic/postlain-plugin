@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 
-const BASE = "https://postlain-plugin.postlain-music.workers.dev";
+const BASE = "https://mcp.postlain.com";
 const RESOURCE = BASE + "/mcp";
 
 const b64url = (value) => Buffer.from(value).toString("base64url");
