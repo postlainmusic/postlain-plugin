@@ -159,7 +159,11 @@ test("consent rejects missing or already-consumed server-side state", async () =
   }), env(oauth, kv));
   assert.equal(first.status, 302);
   assert.equal(second.status, 400);
-  assert.match(await second.text(), /expired or has already been used/);
+  const diagnostic = await second.text();
+  assert.match(diagnostic, /CONSENT_SCOPE_KV_MISS/);
+  assert.match(diagnostic, /cookie_present/);
+  assert.match(diagnostic, /browser-cookie check has not run yet/);
+  assert.doesNotMatch(diagnostic, /browser-bound/);
 });
 
 test("consent cannot grant scopes that were not requested", async () => {
