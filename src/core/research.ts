@@ -73,10 +73,10 @@ export function normalizeSourceUrl(url: string): string {
     const parsed = new URL(url.trim());
     parsed.hash = "";
     // URL normalizes scheme and hostname while preserving case-sensitive path segments.
-    if (parsed.pathname.length > 1) parsed.pathname = parsed.pathname.replace(/\\/+$/, "");
-    return parsed.toString().replace(/\\/$/, "");
+    if (parsed.pathname.length > 1) parsed.pathname = parsed.pathname.replace(new RegExp("/+$"), "");
+    return parsed.toString().replace(new RegExp("/$"), "");
   } catch {
-    return url.trim().replace(/#.*$/, "").replace(/\\/+$/, "");
+    return url.trim().replace(/#.*$/, "").replace(new RegExp("/+$"), "");
   }
 }
 
