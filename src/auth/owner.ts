@@ -74,9 +74,10 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       "<form method='post' action='/authorize'>" +
       "<input type='hidden' name='handle' value='" + escapeHtml(consent.handle) + "'>" +
       "<input type='hidden' name='restart_url' value='" + escapeHtml(request.url) + "'>" +
+      "<input type='hidden' name='decision' value=''>" +
       "<button type='submit' name='decision' value='approve'>Connect POSTLAIN</button>" +
       "<button class='secondary' type='submit' name='decision' value='deny'>Cancel</button></form>" +
-      "<script nonce='__POSTLAIN_NONCE__'>document.querySelector('form')?.addEventListener('submit',function(event){if(this.dataset.submitting==='true'){event.preventDefault();return;}this.dataset.submitting='true';this.querySelectorAll('button[type=submit]').forEach(function(button){button.disabled=true;});});</script>" +
+      "<script nonce='__POSTLAIN_NONCE__'>document.querySelector('form')?.addEventListener('submit',function(event){if(this.dataset.submitting==='true'){event.preventDefault();return;}this.dataset.submitting='true';var decision=this.querySelector('input[name=decision]');if(decision&&event.submitter){decision.value=event.submitter.value;}this.querySelectorAll('button[type=submit]').forEach(function(button){button.disabled=true;});});</script>" +
       "<small>This approval is tied to this browser and can only be used once.</small>";
 
     // Preserve the OAuth provider's browser-binding cookie unchanged. Its consent
