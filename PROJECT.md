@@ -117,3 +117,7 @@ The Plugin now has a D1-backed workflow state machine with owner-scoped creation
 
 ## Human approval
 High/critical workflows now issue a one-time, expiring approval link bound to the frozen workflow version and plan hash. The browser page uses a per-approval HttpOnly/Secure/SameSite cookie plus CSRF nonce, records approve/reject decisions and audit events, and invalidates the link after one use. The link is a bearer capability: anyone who possesses it can decide, so it must be kept private.
+
+
+## Plugin-native action execution
+The Plugin now executes an explicit allowlist of internal workflow actions (agent register/status, task enqueue/cancel) after workflow approval. Action records are owner-scoped and leased, retries are bounded, underlying operations are idempotent, and results are persisted as receipts with audit events. Completion requires receipt evidence for every acceptance criterion. This is Plugin-owned D1 execution only; remote agent dispatch and arbitrary external tool execution remain out of scope.

@@ -135,3 +135,11 @@ These tools expose deterministic engineering helpers as MCP capabilities. They a
 
 ### Human approval link
 High/critical workflow creation returns a private, one-time approval URL. The approval page binds the decision to the frozen workflow version and plan hash, uses a browser-bound CSRF nonce, expires after 24 hours, and invalidates the token after approval or rejection. Possession of the private link grants decision authority; it must not be shared.
+
+
+### Plugin-native workflow execution
+- `postlain_workflow_execute` executes only allowlisted internal actions stored in an approved workflow: agent registration/status changes and task enqueue/cancel.
+- Each action has an owner-scoped record, lease, bounded retries, idempotent underlying store operation, result receipt, and audit event.
+- Workflow completion requires a persisted receipt for each acceptance criterion.
+- High/critical actions require the one-time browser approval link before execution.
+- These actions mutate Plugin-owned D1 state only. They do not contact remote agents, dispatch tasks, or execute arbitrary external tools.

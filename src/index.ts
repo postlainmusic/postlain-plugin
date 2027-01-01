@@ -15,6 +15,7 @@ import { D1AgentTaskStore } from "./core/agent-task-store";
 import { resolveMemoryOwnerId } from "./auth/memory-identity";
 import { OwnerAuthorizationHandler } from "./auth/owner";
 import { D1WorkflowStore } from "./core/workflow-store";
+import { D1WorkflowExecutor } from "./core/workflow-executor";
 import { handleWorkflowApprovalRequest } from "./core/workflow-approval";
 
 import { planCodeChange, validatePatchBoundaries } from "./core/coding";
@@ -640,6 +641,7 @@ function createServer() {
     const agentTaskStore = new D1AgentTaskStore((env as unknown as Env).MEMORY_DB);
 
     const workflowStore = new D1WorkflowStore((env as unknown as Env).MEMORY_DB);
+    const workflowExecutor = new D1WorkflowExecutor((env as unknown as Env).MEMORY_DB, workflowStore, agentTaskStore);
 
     server.registerTool(
       "postlain_workflow_create",
@@ -652,6 +654,35 @@ function createServer() {
           deliverable: z.string().trim().min(1).max(4000),
           constraints: z.array(z.string().trim().min(1).max(1000)).max(100).default([]),
           acceptanceCriteria: z.array(z.string().trim().min(1).max(1000)).min(1).max(100),
+          actions: z.array(z.discriminatedUnion("type", [
+            z.object({
+              type: z.literal("agent.register"),
+              criterion: z.string().trim().min(1).max(1000),
+              name: z.string().trim().min(1).max(120),
+              role: z.string().trim().min(1).max(100),
+              capabilities: z.array(z.string().trim().min(1).max(120)).max(50).default([])
+            }),
+            z.object({
+              type: z.literal("agent.set_status"),
+              criterion: z.string().trim().min(1).max(1000),
+              agentId: z.string().trim().min(1).max(128),
+              status: z.enum(["registered", "disabled"])
+            }),
+            z.object({
+              type: z.literal("task.enqueue"),
+              criterion: z.string().trim().min(1).max(1000),
+              title: z.string().trim().min(1).max(200),
+              description: z.string().trim().min(1).max(4000),
+              role: z.string().trim().min(1).max(100),
+              assignedAgentId: z.string().trim().min(1).max(128).optional(),
+              dependencies: z.array(z.string().trim().min(1).max(128)).max(50).default([])
+            }),
+            z.object({
+              type: z.literal("task.cancel"),
+              criterion: z.string().trim().min(1).max(1000),
+              taskId: z.string().trim().min(1).max(128)
+            })
+          ])).max(50).default([]),
           riskLevel: RiskLevel,
           idempotencyKey: z.string().trim().min(1).max(128)
         })
@@ -724,6 +755,23 @@ function createServer() {
         return {
           content: [{ type: "text" as const, text: JSON.stringify({ ...result, externalActionExecuted: false }, null, 2) }],
           structuredContent: { ...result, externalActionExecuted: false }
+        };
+      }
+    );
+
+    server.registerTool(
+      "postlain_workflow_execute",
+      {
+        scopeChallenge: requireWriteScope,
+        title: "Execute Approved Plugin Workflow",
+        description: "Execute only the Plugin-native allowlisted actions persisted in an approved workflow: agent registration/status and task enqueue/cancel. Uses action leases, bounded retries, idempotent store operations, durable receipts, and audit events. High/critical workflows require an approved one-time browser link. This does not contact remote agents or execute arbitrary external tools.",
+        inputSchema: z.object({ workflowId: z.string().trim().min(1).max(128) })
+      },
+      async ({ workflowId }) => {
+        const result = await workflowExecutor.execute(ownerId, workflowId);
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+          structuredContent: result
         };
       }
     );

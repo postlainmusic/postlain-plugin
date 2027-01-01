@@ -6,7 +6,8 @@ export type WorkflowAction =
   | { type: "task.enqueue"; criterion: string; title: string; description: string; role: string; assignedAgentId?: string; dependencies: string[] }
   | { type: "task.cancel"; criterion: string; taskId: string };
 
-export type PersistedWorkflowInput = WorkflowInput & { actions?: WorkflowAction[] };
+export type WorkflowCreateInput = WorkflowInput & { actions?: WorkflowAction[] };
+export type PersistedWorkflowInput = WorkflowInput & { actions: WorkflowAction[] };
 export type WorkflowActionStatus = "queued" | "running" | "succeeded" | "failed";
 export type WorkflowActionRecord = {
   id: string;
@@ -245,7 +246,7 @@ export class D1WorkflowStore {
 
   async create(
     ownerId: string,
-    input: PersistedWorkflowInput,
+    input: WorkflowCreateInput,
     idempotencyKey: string
   ): Promise<{ workflow: WorkflowDetail; created: boolean; approvalToken?: string }> {
     if (!ownerId.trim()) throw new Error("Authenticated owner is required.");
@@ -261,7 +262,9 @@ export class D1WorkflowStore {
         ...action,
         criterion: action.criterion.trim(),
         ...(action.type === "agent.register" ? { name: action.name.trim(), role: action.role.trim(), capabilities: cleanUnique(action.capabilities) } : {}),
-        ...(action.type === "task.enqueue" ? { title: action.title.trim(), description: action.description.trim(), role: action.role.trim(), dependencies: cleanUnique(action.dependencies ?? []) } : {})
+        ...(action.type === "task.enqueue" ? { title: action.title.trim(), description: action.description.trim(), role: action.role.trim(), dependencies: cleanUnique(action.dependencies ?? []) } : {}),
+        ...(action.type === "agent.set_status" ? { agentId: action.agentId.trim() } : {}),
+        ...(action.type === "task.cancel" ? { taskId: action.taskId.trim() } : {})
       })) as WorkflowAction[]
     };
     if (!cleanInput.objective || !cleanInput.deliverable || cleanInput.acceptanceCriteria.length === 0) {

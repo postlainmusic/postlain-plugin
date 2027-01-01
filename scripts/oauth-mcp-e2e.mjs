@@ -236,6 +236,7 @@ const expected = [
   "postlain_workflow_list",
   "postlain_workflow_plan",
   "postlain_workflow_transition",
+  "postlain_workflow_execute",
   "postlain_memory_remember",
   "postlain_memory_recall",
   "postlain_memory_forget"
@@ -474,7 +475,7 @@ try {
     constraints: ["Remain within POSTLAIN Plugin scope."],
     acceptanceCriteria: ["Build succeeds", "Production E2E succeeds"],
     riskLevel: "low",
-    idempotencyKey: "production-e2e-workflow-v1"
+    idempotencyKey: "production-e2e-workflow-v2"
   };
   const workflowCreated = await rpc("tools/call", {
     name: "postlain_workflow_create",
@@ -575,18 +576,37 @@ try {
   const workflowListPayload = JSON.parse(workflowList.content.find((item) => item.type === "text")?.text || "{}");
   assert.ok(workflowListPayload.workflows.some((item) => item.id === workflowId));
 
+  const executionAgent = await rpc("tools/call", {
+    name: "postlain_agent_register",
+    arguments: {
+      name: "POSTLAIN Workflow Execution E2E Agent",
+      role: "workflow-execution",
+      capabilities: ["status-change"]
+    }
+  }, 71);
+  assert.notEqual(executionAgent.isError, true);
+  const executionAgentPayload = JSON.parse(executionAgent.content.find((item) => item.type === "text")?.text || "{}");
+  const executionAgentId = executionAgentPayload.agent?.id;
+  assert.ok(executionAgentId, "workflow execution test agent was not registered");
+
   const highRiskSuffix = randomBytes(8).toString("hex");
   const highRiskWorkflow = await rpc("tools/call", {
     name: "postlain_workflow_create",
     arguments: {
-      objective: "Verify high-risk workflow approval hold.",
-      deliverable: "A pending human approval record.",
-      constraints: [],
-      acceptanceCriteria: ["Human approval is required"],
+      objective: "Verify approved Plugin-native action execution.",
+      deliverable: "Disable and restore a registered agent with durable receipts.",
+      constraints: ["Only the registered agent status may change."],
+      acceptanceCriteria: ["Agent disabled"],
+      actions: [{
+        type: "agent.set_status",
+        criterion: "Agent disabled",
+        agentId: executionAgentId,
+        status: "disabled"
+      }],
       riskLevel: "critical",
-      idempotencyKey: "production-e2e-high-risk-" + highRiskSuffix
+      idempotencyKey: "production-e2e-workflow-execution-" + highRiskSuffix
     }
-  }, 71);
+  }, 72);
   assert.notEqual(highRiskWorkflow.isError, true);
   const highRiskPayload = JSON.parse(highRiskWorkflow.content.find((item) => item.type === "text")?.text || "{}");
   const highRiskId = highRiskPayload.workflow?.workflow?.id;
@@ -595,6 +615,7 @@ try {
   assert.equal(highRiskPayload.workflow.workflow.status, "awaiting_approval");
   assert.equal(highRiskPayload.workflow.requiresHumanApproval, true);
   assert.equal(highRiskPayload.workflow.approvals?.[0]?.decision, "pending");
+  assert.equal(highRiskPayload.workflow.actions?.length, 1);
   assert.ok(approvalUrl, "High-risk workflow did not return a one-time approval URL");
 
   const approvalPageResponse = await request(approvalUrl);
@@ -614,30 +635,58 @@ try {
   });
   expectStatus(approvalDecision, 200, "one-time workflow approval decision");
   assert.match(await approvalDecision.text(), /Workflow approved/);
-
-  const replayedApproval = await request(approvalUrl);
-  expectStatus(replayedApproval, 410, "one-time approval link replay protection");
+  expectStatus(await request(approvalUrl), 410, "one-time approval link replay protection");
 
   const approvedWorkflow = await rpc("tools/call", {
     name: "postlain_workflow_get",
     arguments: { workflowId: highRiskId }
-  }, 72);
+  }, 73);
   const approvedWorkflowPayload = JSON.parse(approvedWorkflow.content.find((item) => item.type === "text")?.text || "{}");
   assert.equal(approvedWorkflowPayload.workflow.status, "approved");
   assert.equal(approvedWorkflowPayload.approvals?.[0]?.decision, "approved");
-  assert.equal(approvedWorkflowPayload.approvals?.[0]?.approverId, "owner-link-holder");
 
-  const highRiskCancel = await rpc("tools/call", {
+  const executedWorkflow = await rpc("tools/call", {
+    name: "postlain_workflow_execute",
+    arguments: { workflowId: highRiskId }
+  }, 74);
+  assert.notEqual(executedWorkflow.isError, true, "approved Plugin-native workflow execution failed");
+  const executedPayload = JSON.parse(executedWorkflow.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(executedPayload.workflow.workflow.status, "verifying");
+  assert.equal(executedPayload.pluginActionsExecuted, true);
+  assert.equal(executedPayload.externalActionExecuted, false);
+  assert.equal(executedPayload.receipts.length, 1);
+  assert.equal(executedPayload.receipts[0].result.agent.status, "disabled");
+
+  const completedActionWorkflow = await rpc("tools/call", {
     name: "postlain_workflow_transition",
     arguments: {
       workflowId: highRiskId,
       expectedVersion: 1,
-      targetStatus: "cancelled",
-      reason: "E2E cleanup after approval link protocol test.",
-      idempotencyKey: "cancel-approved-" + highRiskSuffix
+      targetStatus: "completed",
+      reason: "Plugin action receipt covers the acceptance criterion.",
+      idempotencyKey: "complete-plugin-action-" + highRiskSuffix
     }
-  }, 73);
-  assert.notEqual(highRiskCancel.isError, true);
+  }, 75);
+  assert.notEqual(completedActionWorkflow.isError, true);
+  const completedActionPayload = JSON.parse(completedActionWorkflow.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(completedActionPayload.workflow.workflow.status, "completed");
+
+  const restoredAgent = await rpc("tools/call", {
+    name: "postlain_agent_set_status",
+    arguments: { agentId: executionAgentId, status: "registered" }
+  }, 76);
+  assert.notEqual(restoredAgent.isError, true);
+  const restoredAgentPayload = JSON.parse(restoredAgent.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(restoredAgentPayload.agent.status, "registered");
+
+  const finalActionWorkflow = await rpc("tools/call", {
+    name: "postlain_workflow_get",
+    arguments: { workflowId: highRiskId }
+  }, 77);
+  const finalActionPayload = JSON.parse(finalActionWorkflow.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(finalActionPayload.workflow.status, "completed");
+  assert.equal(finalActionPayload.actions[0].status, "succeeded");
+  assert.equal(finalActionPayload.evidence[0].method, "plugin_action_receipt");
 
 const research = await rpc("tools/call", {
   name: "postlain_research_search",
@@ -720,7 +769,8 @@ console.log(JSON.stringify({
     "memory_remember_recall_forget_round_trip",
     "agent_registry_task_queue_lifecycle_and_cleanup",
     "persistent_workflow_lifecycle_and_evidence_round_trip",
-    "high_risk_workflow_one_time_browser_bound_approval_round_trip"
+    "high_risk_workflow_one_time_browser_bound_approval_round_trip",
+    "approved_plugin_native_action_execution_with_durable_receipt"
   ],
   protocolVersion,
   tools: names

@@ -192,41 +192,6 @@ export class D1AgentTaskStore {
   }
 
 
-  async setAgentStatus(
-    ownerId: string,
-    agentId: string,
-    status: "registered" | "disabled"
-  ): Promise<{ agent: AgentRecord; changed: boolean }> {
-    if (!ownerId.trim() || !agentId.trim()) throw new Error("Authenticated owner and agent id are required.");
-    const existing = await this.db.prepare(
-      "SELECT id, name, role, capabilities_json, status, created_at, updated_at FROM agents WHERE owner_id = ? AND id = ? LIMIT 1"
-    ).bind(ownerId, agentId).first<AgentRow>();
-    if (!existing) throw new Error("Agent was not found for this owner.");
-    if (existing.status === status) return { agent: mapAgent(existing), changed: false };
-    const now = Date.now();
-    const inputHash = await digest(JSON.stringify({ agentId, status }));
-    const results = await this.db.batch([
-      this.db.prepare(
-        "UPDATE agents SET status = ?, updated_at = ? WHERE owner_id = ? AND id = ? AND status = ?"
-      ).bind(status, now, ownerId, agentId, existing.status),
-      this.db.prepare(
-        "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) SELECT ?, ?, 'agent.status_change', 'agent', ?, ?, 'success', ? WHERE changes() > 0"
-      ).bind(crypto.randomUUID(), ownerId, agentId, inputHash, now)
-    ]);
-    if (Number(results[0]?.meta?.changes ?? 0) === 0) {
-      const current = await this.db.prepare(
-        "SELECT id, name, role, capabilities_json, status, created_at, updated_at FROM agents WHERE owner_id = ? AND id = ? LIMIT 1"
-      ).bind(ownerId, agentId).first<AgentRow>();
-      if (current?.status === status) return { agent: mapAgent(current), changed: false };
-      throw new Error("Agent status changed concurrently; reload before retrying.");
-    }
-    const updated = await this.db.prepare(
-      "SELECT id, name, role, capabilities_json, status, created_at, updated_at FROM agents WHERE owner_id = ? AND id = ? LIMIT 1"
-    ).bind(ownerId, agentId).first<AgentRow>();
-    if (!updated) throw new Error("Agent status update could not be read back.");
-    return { agent: mapAgent(updated), changed: true };
-  }
-
   async cancelTask(ownerId: string, taskId: string): Promise<{ task: AgentTaskRecord; changed: boolean }> {
     if (!ownerId.trim()) throw new Error("Authenticated owner is required.");
     const existing = await this.db.prepare(
