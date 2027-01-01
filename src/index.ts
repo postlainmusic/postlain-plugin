@@ -75,7 +75,7 @@ function createServer() {
         version: "0.1.0",
         status: "foundation",
         connector: {
-          endpoint: "https://postlain-plugin.postlain-music.workers.dev/mcp",
+          endpoint: (env as unknown as Env).MCP_RESOURCE,
           transport: "MCP Streamable HTTP",
           authentication: "OAuth 2.1 authorization code with PKCE",
           clientRegistration: {
@@ -112,7 +112,8 @@ function createServer() {
           "Cross-model output reconciliation with explicit independent-verification warning",
           "Human-gated improvement proposal drafting without autonomous code changes",
           "Persistent owner-scoped workflow state, idempotent lifecycle transitions, and evidence coverage checks",
-          "One-time browser-bound human approval links for high/critical workflows"
+          "One-time browser-bound human approval links for high/critical workflows",
+          "Repository-scoped GitHub API, Cloudflare account API, guarded main-branch batch commits, CI run summaries, Pages deployment audits, and R2 metadata checks"
         ],
         not_operational_yet: [
           "Semantic claim entailment verification and publisher authentication",
