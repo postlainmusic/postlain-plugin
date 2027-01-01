@@ -125,7 +125,7 @@ export class D1WorkflowExecutor {
       status: current.status,
       attemptCount: current.attempt_count,
       leaseExpiresAt: current.lease_expires_at
-    }, Date.now());
+    }, now);
     if (decision === "attempts_exhausted") {
       return { error: "Action exhausted its three execution attempts." };
     }
@@ -161,8 +161,8 @@ export class D1WorkflowExecutor {
       const committedAt = Date.now();
       const completed = await this.db.batch([
         this.db.prepare(
-          "UPDATE workflow_actions SET status = 'succeeded', result_json = ?, lease_token = NULL, lease_expires_at = NULL, updated_at = ? WHERE owner_id = ? AND workflow_id = ? AND id = ? AND status = 'running' AND lease_token = ?"
-        ).bind(resultJson, committedAt, ownerId, workflowId, action.id, leaseToken),
+          "UPDATE workflow_actions SET status = 'succeeded', result_json = ?, lease_token = NULL, lease_expires_at = NULL, updated_at = ? WHERE owner_id = ? AND workflow_id = ? AND id = ? AND status = 'running' AND lease_token = ? AND lease_expires_at > ?"
+        ).bind(resultJson, committedAt, ownerId, workflowId, action.id, leaseToken, committedAt),
         this.db.prepare(
           "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) SELECT ?, ?, 'workflow.action.succeeded', 'workflow_action', ?, ?, 'success', ? WHERE changes() > 0"
         ).bind(crypto.randomUUID(), ownerId, action.id, resultHash, committedAt)
@@ -179,7 +179,7 @@ export class D1WorkflowExecutor {
       await this.db.batch([
         this.db.prepare(
           "UPDATE workflow_actions SET status = 'failed', result_json = ?, lease_token = NULL, lease_expires_at = NULL, updated_at = ? WHERE owner_id = ? AND workflow_id = ? AND id = ? AND status = 'running' AND lease_token = ?"
-        ).bind(errorJson, failedAt, ownerId, workflowId, action.id, leaseToken),
+        ).bind(errorJson, failedAt, ownerId, workflowId, action.id, leaseToken, failedAt),
         this.db.prepare(
           "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) SELECT ?, ?, 'workflow.action.failed', 'workflow_action', ?, ?, 'failure', ? WHERE changes() > 0"
         ).bind(crypto.randomUUID(), ownerId, action.id, errorHash, failedAt)

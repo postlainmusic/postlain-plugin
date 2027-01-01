@@ -19,3 +19,19 @@ test("workflow action lease duration and retry limit are explicit bounded consta
   assert.equal(WORKFLOW_ACTION_LEASE_MS, 60_000);
   assert.equal(WORKFLOW_ACTION_MAX_ATTEMPTS, 3);
 });
+
+test("workflow claim treats an expired running lease as reclaimable at the exact boundary", () => {
+  const expiresAt = 90_000;
+  assert.equal(
+    classifyWorkflowActionClaim({ status: "running", attemptCount: 2, leaseExpiresAt: expiresAt }, expiresAt - 1),
+    "lease_active"
+  );
+  assert.equal(
+    classifyWorkflowActionClaim({ status: "running", attemptCount: 2, leaseExpiresAt: expiresAt }, expiresAt),
+    "claimable"
+  );
+  assert.equal(
+    classifyWorkflowActionClaim({ status: "running", attemptCount: WORKFLOW_ACTION_MAX_ATTEMPTS, leaseExpiresAt: expiresAt }, expiresAt),
+    "attempts_exhausted"
+  );
+});
