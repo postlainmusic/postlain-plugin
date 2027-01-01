@@ -3,7 +3,7 @@ import {
   type OAuthHelpers
 } from "@cloudflare/workers-oauth-provider";
 
-type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers };
+type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers; OAUTH_KV?: KVNamespace };
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -25,91 +25,8 @@ function page(title: string, body: string, status = 200, extra?: HeadersInit): R
   );
 }
 
-const encoder = new TextEncoder();
-const SCOPE_COOKIE_PREFIX = "__Host-POSTLAIN_SCOPE_";
-const SCOPE_COOKIE_TTL_SECONDS = 600;
-
-function base64urlEncode(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
-}
-
-function base64urlDecode(value: string): Uint8Array {
-  if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length > 8192) {
-    throw new Error("Invalid consent scope payload encoding");
-  }
-  const padded = value.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - (value.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-function constantTimeEqual(left: string, right: string): boolean {
-  const a = encoder.encode(left);
-  const b = encoder.encode(right);
-  let diff = a.length ^ b.length;
-  const max = Math.max(a.length, b.length);
-  for (let i = 0; i < max; i += 1) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  return diff === 0;
-}
-
-function readCookie(request: Request, name: string): string | undefined {
-  for (const part of (request.headers.get("cookie") ?? "").split(";")) {
-    const idx = part.indexOf("=");
-    if (idx >= 0 && part.slice(0, idx).trim() === name) return part.slice(idx + 1).trim();
-  }
-  return undefined;
-}
-
-async function signPayload(payload: string, secret: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
-  return base64urlEncode(new Uint8Array(sig));
-}
-
-function scopeCookie(name: string, value: string, maxAge: number): string {
-  return `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=None; Partitioned`;
-}
-
-function partitionConsentCookies(source: Headers): Headers {
-  const headers = new Headers(source);
-  const cookies = source.getSetCookie();
-  if (cookies.length === 0) return headers;
-
-  headers.delete("set-cookie");
-  for (let cookie of cookies) {
-    cookie = cookie.replace(/;\s*SameSite=Lax\b/i, "; SameSite=None");
-    if (!/;\s*SameSite=/i.test(cookie)) cookie += "; SameSite=None";
-    if (!/;\s*Partitioned\b/i.test(cookie)) cookie += "; Partitioned";
-    headers.append("set-cookie", cookie);
-  }
-  return headers;
-}
-
-function parseScopePayload(payload: string): { cookieName: string; scopes: string[] } {
-  const parsed = JSON.parse(new TextDecoder().decode(base64urlDecode(payload))) as {
-    cookieName?: unknown;
-    scopes?: unknown;
-  };
-  if (
-    typeof parsed.cookieName !== "string" ||
-    !new RegExp("^" + SCOPE_COOKIE_PREFIX + "[A-Za-z0-9_-]{20,40}$").test(parsed.cookieName) ||
-    !Array.isArray(parsed.scopes) ||
-    parsed.scopes.length > 100 ||
-    !parsed.scopes.every((scope) => typeof scope === "string" && scope.length > 0 && scope.length <= 200)
-  ) {
-    throw new Error("Invalid consent scope payload");
-  }
-  return { cookieName: parsed.cookieName, scopes: [...new Set(parsed.scopes)] };
-}
+const CONSENT_SCOPE_PREFIX = "consent-scope:";
+const CONSENT_SCOPE_TTL_SECONDS = 600;
 
 async function begin(request: Request, env: AuthEnv): Promise<Response> {
   try {
@@ -120,13 +37,11 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     const details = await oauth.describeConsent(oauthRequest);
     const consent = await oauth.beginConsent(oauthRequest);
 
-    const cookieName = SCOPE_COOKIE_PREFIX + base64urlEncode(crypto.getRandomValues(new Uint8Array(18)));
-    const secret = base64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
-    const scopePayload = base64urlEncode(encoder.encode(JSON.stringify({
-      cookieName,
-      scopes: details.scope
-    })));
-    const scopeSignature = await signPayload(scopePayload, secret);
+    const scopePayload = JSON.stringify({ scopes: [...new Set(details.scope)] });
+    if (!env.OAUTH_KV) return page("Authorization unavailable", "<p>Consent storage is not ready.</p>", 503);
+    await env.OAUTH_KV.put(CONSENT_SCOPE_PREFIX + consent.handle, scopePayload, {
+      expirationTtl: CONSENT_SCOPE_TTL_SECONDS
+    });
 
     const scopeInputs = details.scope
       .map((scope) => "<input type='hidden' name='scope' value='" + escapeHtml(scope) + "'>")
@@ -144,14 +59,11 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       "<form method='post' action='/authorize'>" +
       scopeInputs +
       "<input type='hidden' name='handle' value='" + escapeHtml(consent.handle) + "'>" +
-      "<input type='hidden' name='scope_payload' value='" + escapeHtml(scopePayload) + "'>" +
-      "<input type='hidden' name='scope_sig' value='" + escapeHtml(scopeSignature) + "'>" +
       "<button type='submit' name='decision' value='approve'>Connect POSTLAIN</button>" +
       "<button class='secondary' type='submit' name='decision' value='deny'>Cancel</button></form>" +
       "<small>This approval is tied to this browser and can only be used once.</small>";
 
     const headers = partitionConsentCookies(consent.headers);
-    headers.append("set-cookie", scopeCookie(cookieName, secret, SCOPE_COOKIE_TTL_SECONDS));
     return page("Connect POSTLAIN Plugin", body, 200, headers);
   } catch (error) {
     const redirectTo = (error as { redirectTo?: string }).redirectTo;
@@ -173,40 +85,41 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
   }
 
   const handle = String(form.get("handle") ?? "");
-  const payload = String(form.get("scope_payload") ?? "");
-  const signature = String(form.get("scope_sig") ?? "");
   const decision = String(form.get("decision") ?? "");
-  if (!handle || handle.length > 512 || !payload || !signature || !["approve", "deny"].includes(decision)) {
+  if (!handle || handle.length > 512 || !["approve", "deny"].includes(decision)) {
     return page("Invalid authorization", "<p>The consent form is incomplete. Return to ChatGPT and start again.</p>", 400);
   }
 
-  let scopeData: { cookieName: string; scopes: string[] };
+  if (!env.OAUTH_KV) {
+    return page("Authorization unavailable", "<p>Consent storage is not ready.</p>", 503);
+  }
+  const scopeKey = CONSENT_SCOPE_PREFIX + handle;
+  const storedScopePayload = await env.OAUTH_KV.get(scopeKey);
+  if (!storedScopePayload) {
+    return page("Invalid authorization", "<p>This consent session has expired or has already been used. Return to ChatGPT and start again.</p>", 400);
+  }
+  let requestedScopes: Set<string>;
   try {
-    scopeData = parseScopePayload(payload);
+    const parsed = JSON.parse(storedScopePayload) as { scopes?: unknown };
+    if (!Array.isArray(parsed.scopes) || parsed.scopes.length > 100 ||
+        !parsed.scopes.every((scope) => typeof scope === "string" && scope.length > 0 && scope.length <= 200)) {
+      throw new Error("Invalid stored scopes");
+    }
+    requestedScopes = new Set(parsed.scopes);
   } catch {
+    await env.OAUTH_KV.delete(scopeKey);
     return page("Invalid authorization", "<p>The consent scope record is invalid. Return to ChatGPT and start again.</p>", 400);
   }
+  await env.OAUTH_KV.delete(scopeKey);
 
-  const secret = readCookie(request, scopeData.cookieName) ?? "";
-  if (!secret) {
-    return page("Invalid authorization", "<p>This consent session could not be verified in this browser. Return to ChatGPT and start again.</p>", 400);
-  }
-  const expectedSignature = await signPayload(payload, secret);
-  if (!constantTimeEqual(expectedSignature, signature)) {
-    return page("Invalid authorization", "<p>The consent signature could not be verified. Return to ChatGPT and start again.</p>", 400);
-  }
-
-  const clearScopeCookie = scopeCookie(scopeData.cookieName, "", 0);
   try {
     if (decision === "deny") {
       const denied = await oauth.denyConsent(request, handle);
       const headers = new Headers(denied.headers);
-      headers.append("set-cookie", clearScopeCookie);
       headers.set("cache-control", "no-store");
       return new Response(null, { status: 302, headers });
     }
 
-    const requestedScopes = new Set(scopeData.scopes);
     const approvedScopes = [...new Set(form.getAll("scope").map(String))]
       .filter((scope) => requestedScopes.has(scope));
     if (approvedScopes.length === 0) {
@@ -226,7 +139,6 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     const headers = new Headers(approved.headers);
     headers.set("Location", completed.redirectTo);
     headers.set("Cache-Control", "no-store");
-    headers.append("set-cookie", clearScopeCookie);
     return new Response(null, { status: 302, headers });
   } catch (error) {
     console.error("POSTLAIN OAuth consent completion failed", error);
@@ -234,7 +146,6 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
       "Authorization could not be completed",
       "<p>The authorization request could not be completed safely. Return to ChatGPT and start a new connection.</p>",
       400,
-      { "set-cookie": clearScopeCookie }
     );
   }
 }
