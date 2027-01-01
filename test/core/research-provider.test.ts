@@ -88,12 +88,12 @@ test("searchFirecrawl normalizes web results and records provenance without leak
     assert.equal(request.limit, 2);
     return new Response(JSON.stringify({
       success: true,
-      data: [{
+      data: { web: [{
         url: "https://example.org/research",
         title: "Research page",
         description: "A useful source excerpt.",
         metadata: { siteName: "Example Research", publishedTime: "2026-12-20T00:00:00Z" }
-      }]
+      }] }
     }), { status: 200, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   try {
