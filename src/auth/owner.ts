@@ -39,7 +39,7 @@ function page(title: string, body: string, status = 200, extra?: HeadersInit): R
   headers.set("x-content-type-options", "nosniff");
   return new Response(
     "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" +
-    escapeHtml(title) + "</title><style>:root{color-scheme:dark;font-family:Inter,system-ui;background:#08090d;color:#f5f5f7}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,440px);padding:32px;border:1px solid #292b35;border-radius:20px;background:#11131a}h1{font-size:22px;margin:0 0 12px}p,small{color:#b8bac5;line-height:1.6}button{width:100%;padding:13px;border:0;border-radius:10px;background:#f3f4f7;color:#101116;font-weight:650;font-size:15px;cursor:pointer}.secondary{margin-top:10px;background:#242733;color:#f3f4f7}small{display:block;margin-top:18px}ul{padding-left:22px;color:#d5d6de;line-height:1.8}strong{color:#fff}</style></head><body><main><h1>" +
+    escapeHtml(title) + "</title><style>:root{color-scheme:dark;font-family:Inter,system-ui;background:#08090d;color:#f5f5f7}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,440px);padding:32px;border:1px solid #292b35;border-radius:20px;background:#11131a}h1{font-size:22px;margin:0 0 12px}p,small{color:#b8bac5;line-height:1.6}button{width:100%;padding:13px;border:0;border-radius:10px;background:#f3f4f7;color:#101116;font-weight:650;font-size:15px;cursor:pointer}.primary{display:block;margin-top:16px;padding:13px;border-radius:10px;background:#f3f4f7;color:#101116;text-align:center;text-decoration:none;font-weight:650}.secondary{margin-top:10px;background:#242733;color:#f3f4f7}small{display:block;margin-top:18px}ul{padding-left:22px;color:#d5d6de;line-height:1.8}strong{color:#fff}</style></head><body><main><h1>" +
     escapeHtml(title) + "</h1>" + body + "</main></body></html>", { status, headers }
   );
 }
@@ -72,6 +72,7 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       "<p>Requested access:</p>" + scopeList +
       "<form method='post' action='/authorize'>" +
       "<input type='hidden' name='handle' value='" + escapeHtml(consent.handle) + "'>" +
+      "<input type='hidden' name='restart_url' value='" + escapeHtml(request.url) + "'>" +
       "<button type='submit' name='decision' value='approve'>Connect POSTLAIN</button>" +
       "<button class='secondary' type='submit' name='decision' value='deny'>Cancel</button></form>" +
       "<small>This approval is tied to this browser and can only be used once.</small>";
@@ -101,6 +102,7 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
 
   const handle = String(form.get("handle") ?? "");
   const decision = String(form.get("decision") ?? "");
+  const restartUrl = String(form.get("restart_url") ?? "");
   if (!handle || handle.length > 512 || !["approve", "deny"].includes(decision)) {
     return page("Invalid authorization", "<p>The consent form is incomplete. Return to ChatGPT and start again.</p>", 400);
   }
@@ -150,9 +152,20 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
       transaction_present: diagnostics.transaction_present,
       request_id: diagnostics.request_id
     });
+    let recoveryLink = "";
+    try {
+      const candidate = new URL(restartUrl);
+      const current = new URL(request.url);
+      if (candidate.protocol === "https:" && candidate.origin === current.origin && candidate.pathname === "/authorize") {
+        recoveryLink = "<p>Your AI app may have opened this request in a temporary or separate browser session. Open the same connection in your device browser, then approve it there.</p>" +
+          "<a class='primary' href='" + escapeHtml(candidate.toString()) + "' target='_blank' rel='noopener noreferrer'>Open connection in browser</a>";
+      }
+    } catch {
+      // Never render an invalid or cross-origin recovery URL.
+    }
     return page(
       "Authorization could not be completed",
-      "<p>The browser-bound consent check rejected this request.</p><p><strong>Reason:</strong> " + escapeHtml(reason) + "</p><p>Return to ChatGPT and start a new connection.</p>",
+      "<p>The browser-bound consent check rejected this request.</p><p><strong>Reason:</strong> " + escapeHtml(reason) + "</p>" + recoveryLink + "<p>You can safely close this page after reopening the connection.</p>",
       400,
     );
   }
