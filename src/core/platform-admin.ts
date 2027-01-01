@@ -79,7 +79,7 @@ function validateMethod(method: string, args: Record<string, unknown>, env: Plat
 
 function safePath(value: unknown): string {
   const path = String(value || "");
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.includes("..") || path.includes("#")) {
+  if (!path.startsWith("/") || path.startsWith("//") || path.length > 2048 || path.includes("\\") || path.includes("..") || path.includes("#")) {
     throw new Error("API path must be an absolute, normalized path without traversal.");
   }
   return path;
@@ -89,11 +89,17 @@ function buildUrl(origin: string, path: string, query?: unknown): string {
   const base = origin.endsWith("/") ? origin : origin + "/";
   const url = new URL(path.replace(/^\/+/, ""), base);
   if (query && typeof query === "object" && !Array.isArray(query)) {
-    for (const [key, value] of Object.entries(query as Record<string, unknown>)) {
-      if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+    const entries = Object.entries(query as Record<string, unknown>).filter(([, value]) => value !== undefined && value !== null);
+    if (entries.length > 100) throw new Error("Platform API query has too many parameters.");
+    for (const [key, value] of entries) {
+      const serialized = String(value);
+      if (!key || key.length > 128 || serialized.length > 2048) throw new Error("Platform API query parameter exceeded the size limit.");
+      url.searchParams.set(key, serialized);
     }
   }
-  return url.toString();
+  const result = url.toString();
+  if (result.length > 8192) throw new Error("Platform API query string exceeded the size limit.");
+  return result;
 }
 
 async function github(env: PlatformEnv, method: string, path: string, query?: unknown, body?: unknown): Promise<ApiResult> {
@@ -145,9 +151,19 @@ export async function platformCommitRequestHash(input: {
   return sha256(JSON.stringify(input));
 }
 
-function validateCommitCoordinates(owner: string, repo: string, branch: string): void {
+function validateGitHubOwnerRepo(owner: string, repo: string): void {
   if (!/^[A-Za-z0-9-]{1,39}$/.test(owner)) throw new Error("Invalid GitHub owner name.");
-  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) throw new Error("Invalid GitHub repository name.");
+  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(repo) || repo === "." || repo === "..") {
+    throw new Error("Invalid GitHub repository name.");
+  }
+}
+
+function validateCloudflareAccountId(accountId: string): void {
+  if (!/^[a-f0-9]{32}$/i.test(accountId)) throw new Error("Invalid Cloudflare account ID.");
+}
+
+function validateCommitCoordinates(owner: string, repo: string, branch: string): void {
+  validateGitHubOwnerRepo(owner, repo);
   const invalidBranch = !branch || branch.length > 240 || branch.startsWith("/") || branch.endsWith("/") ||
     branch.endsWith(".") || branch.includes("..") || branch.includes("//") || branch.includes("@{") ||
     branch === "@" || branch.split("/").some((part) => part.startsWith(".") || part.endsWith(".lock")) ||
@@ -268,6 +284,7 @@ export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unk
 export async function ciRunsSummary(env: PlatformEnv, args: Record<string, unknown> = {}) {
   const owner = String(args.owner || env.GITHUB_OWNER || "postlainmusic");
   const repo = String(args.repo || "postlain_official_website");
+  validateGitHubOwnerRepo(owner, repo);
 
   const perPage = Math.max(1, Math.min(20, Number(args.per_page || 5)));
   const response = await github(env, "GET", `/repos/${owner}/${repo}/actions/runs`, { per_page: perPage });
@@ -282,6 +299,7 @@ export async function ciRunsSummary(env: PlatformEnv, args: Record<string, unkno
 export async function pagesDeployAudit(env: PlatformEnv, args: Record<string, unknown> = {}) {
   const accountId = String(args.account_id || env.CF_ACCOUNT_ID || "");
   if (!accountId) throw new Error("Cloudflare account_id is required when no default account is configured.");
+  validateCloudflareAccountId(accountId);
   const project = String(args.project || "postlain-official-website");
   const response = await cloudflare(env, "GET", `/accounts/${accountId}/pages/projects/${encodeURIComponent(project)}`);
   if (!response.ok) return { ok: false, status: response.status, error: response.data };
@@ -301,6 +319,7 @@ export async function pagesDeployAudit(env: PlatformEnv, args: Record<string, un
 export async function r2ManifestCheck(env: PlatformEnv, args: Record<string, unknown> = {}) {
   const accountId = String(args.account_id || env.CF_ACCOUNT_ID || "");
   if (!accountId) throw new Error("Cloudflare account_id is required when no default account is configured.");
+  validateCloudflareAccountId(accountId);
   const bucket = String(args.bucket || "postlain-official-downloads");
   const key = String(args.key || "releases/latest.json");
   const response = await cloudflare(env, "GET", `/accounts/${accountId}/r2/buckets/${encodeURIComponent(bucket)}`);

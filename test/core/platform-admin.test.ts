@@ -6,6 +6,7 @@ import {
   repoCommitBatch,
   pagesDeployAudit,
   r2ManifestCheck,
+  ciRunsSummary,
   PLATFORM_API_MAX_REQUEST_BYTES,
   PLATFORM_API_MAX_RESPONSE_BYTES,
   platformCommitRequestHash,
@@ -90,6 +91,8 @@ test("platform API calls enforce bounded request and response sizes", async () =
       path: "/repos/postlainmusic/postlain-plugin/issues",
       body: { body: "x".repeat(PLATFORM_API_MAX_REQUEST_BYTES + 1) }
     }), /request body exceeded the size limit/);
+    await assert.rejects(() => callGitHub(env(), { path: "/user", query: { q: "x".repeat(9000) } }), /query string exceeded the size limit/);
+    await assert.rejects(() => callGitHub(env(), { path: "/" + "x".repeat(2050) }), /absolute, normalized path/);
     assert.equal(calls, 0);
     await assert.rejects(() => callGitHub(env(), { path: "/user" }), /response exceeded the size limit/);
     assert.equal(calls, 1);
@@ -236,6 +239,19 @@ test("repoCommitBatch rejects unsafe owner, branch, and file coordinates before 
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("platform helper tools reject unsafe GitHub coordinates and malformed Cloudflare account IDs", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => { calls += 1; return response({}); }) as typeof fetch;
+  try {
+    await assert.rejects(() => ciRunsSummary(env(), { owner: "../attacker", repo: "repo" }), /Invalid GitHub owner/);
+    await assert.rejects(() => ciRunsSummary(env(), { owner: "postlainmusic", repo: "../repo" }), /Invalid GitHub repository/);
+    await assert.rejects(() => pagesDeployAudit(env(), { account_id: "../attacker" }), /Invalid Cloudflare account ID/);
+    await assert.rejects(() => r2ManifestCheck(env(), { account_id: "not-an-account-id" }), /Invalid Cloudflare account ID/);
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("Cloudflare Pages and R2 helper tools accept explicit token-authorized account IDs", async () => {
   const originalFetch = globalThis.fetch;
   const urls: string[] = [];
@@ -244,9 +260,9 @@ test("Cloudflare Pages and R2 helper tools accept explicit token-authorized acco
     return response({ success: true, result: { name: "project", latest_deployment: {} } });
   }) as typeof fetch;
   try {
-    await pagesDeployAudit(env(), { account_id: "pages-account", project: "site" });
-    await r2ManifestCheck(env(), { account_id: "r2-account", bucket: "assets", key: "latest.json" });
-    assert.equal(urls[0], "https://api.cloudflare.com/client/v4/accounts/pages-account/pages/projects/site");
-    assert.equal(urls[1], "https://api.cloudflare.com/client/v4/accounts/r2-account/r2/buckets/assets");
+    await pagesDeployAudit(env(), { account_id: "a".repeat(32), project: "site" });
+    await r2ManifestCheck(env(), { account_id: "b".repeat(32), bucket: "assets", key: "latest.json" });
+    assert.equal(urls[0], "https://api.cloudflare.com/client/v4/accounts/" + "a".repeat(32) + "/pages/projects/site");
+    assert.equal(urls[1], "https://api.cloudflare.com/client/v4/accounts/" + "b".repeat(32) + "/r2/buckets/assets");
   } finally { globalThis.fetch = originalFetch; }
 });
