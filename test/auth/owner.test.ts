@@ -251,5 +251,5 @@ test("consent denial consumes the handle and redirects with access_denied", asyn
     body: makeConsentForm(html, "deny", [])
   }), { OAUTH_PROVIDER: oauth });
   assert.equal(result.status, 302);
-  assert.equal(result.headers.get("location"), "https://chatgpt.com/callback?error=access_denied");
+  assert.equal(result.headers.get("location"), "https://claude.ai/callback?error=access_denied");
 });
