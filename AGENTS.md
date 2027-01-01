@@ -56,3 +56,17 @@ Stop if authorization, scope, or required evidence is missing.
 
 ## Handoff
 Report changed files, behavior, checks actually run, results, limitations, security implications, and commit SHA.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues in `postlainmusic/postlain-plugin` are the source of truth for work items. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the canonical category labels `bug` and `enhancement`, plus one state label from `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, or `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout: root `CONTEXT.md` with architectural decisions in `docs/adr/`. See `docs/agents/domain.md`.
