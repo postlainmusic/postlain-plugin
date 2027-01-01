@@ -101,7 +101,7 @@ test("unknown route returns 404", async () => {
   assert.equal(res.status, 404);
 });
 
-test("authorization renders requested scopes and forwards the provider browser cookie", async () => {
+test("authorization renders requested scopes and preserves the provider browser cookie", async () => {
   const oauth = createOAuth();
   const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), env(oauth));
   assert.equal(res.status, 200);
@@ -114,8 +114,8 @@ test("authorization renders requested scopes and forwards the provider browser c
   assert.doesNotMatch(html, /scope_payload|scope_sig/);
   const consentCookie = res.headers.getSetCookie().find((cookie) => /__Host-oauth-consent-test=/.test(cookie));
   assert.ok(consentCookie);
-  assert.match(consentCookie, /SameSite=None/i);
-  assert.match(consentCookie, /Partitioned/i);
+  assert.match(consentCookie, /SameSite=Lax/i);
+  assert.doesNotMatch(consentCookie, /Partitioned/i);
   assert.match(consentCookie, /HttpOnly/i);
   assert.match(consentCookie, /Secure/i);
   assert.ok(!res.headers.getSetCookie().some((cookie) => /POSTLAIN_SCOPE/.test(cookie)));
