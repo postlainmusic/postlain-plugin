@@ -86,3 +86,12 @@ Keep tool names and schemas backward-compatible where possible. If a breaking ch
 - Access: authenticated OAuth client, stateless, read-only.
 - Side effects: none.
 - Important: a dispatchable plan is not authorization or execution. This tool does not contact agents, persist task state, or dispatch work. Live dispatch is not operational until agent identity, scoped permissions, durable run state, idempotency, audit receipts, and recovery controls are implemented.
+
+
+### Agent registry and durable task queue
+- `postlain_agent_register`: owner-managed registration of agent name, role, and declared capabilities. It does not authenticate a remote agent or issue credentials.
+- `postlain_agent_list`: lists the authenticated owner's registry records; it does not report remote liveness.
+- `postlain_task_enqueue`: persists an owner-scoped task, verifies any assignee belongs to the owner's registered agent set, and uses a request hash plus owner-scoped idempotency key.
+- `postlain_task_list`: lists the owner's durable task queue.
+- Tasks with dependencies are stored as `blocked`; tasks without dependencies are `queued`.
+- No task is dispatched or executed by these tools. Remote agent authentication, credential issuance, claim leases, execution receipts, cancellation races, and recovery remain unimplemented.
