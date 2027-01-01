@@ -8,16 +8,22 @@ class FakeStatement {
   constructor(readonly sql: string, private readonly db: FakeD1) {}
   bind(...values: unknown[]) { this.values = values; return this; }
   async all<T>() { this.db.calls.push({ sql: this.sql, values: this.values }); return { results: this.db.rows as T[] }; }
-  async first<T>() { this.db.calls.push({ sql: this.sql, values: this.values }); return this.db.firstRow as T | null; }
+  async first<T>() {
+    this.db.calls.push({ sql: this.sql, values: this.values });
+    return (this.db.firstRows.length ? this.db.firstRows.shift() : this.db.firstRow) as T | null;
+  }
 }
 class FakeD1 {
   calls: RecordCall[] = [];
   batches: RecordCall[][] = [];
   rows: Record<string, unknown>[] = [];
   firstRow: Record<string, unknown> | null = null;
+  firstRows: Array<Record<string, unknown> | null> = [];
+  batchError?: Error;
   prepare(sql: string) { return new FakeStatement(sql, this); }
   async batch(statements: FakeStatement[]) {
     this.batches.push(statements.map((s) => ({ sql: s.sql, values: s.values })));
+    if (this.batchError) throw this.batchError;
     return [];
   }
 }
@@ -105,6 +111,48 @@ test("enqueueTask returns same task for a matching idempotency key and rejects p
   assert.equal(existing.created, false);
   assert.equal(existing.task.id, "task-1");
   await assert.rejects(() => store.enqueueTask("owner-a", { ...input, title: "Different" }), /different task payload/);
+});
+
+
+test("registerAgent converges when a concurrent identical registration wins the unique constraint", async () => {
+  const db = new FakeD1();
+  const racedAgent = {
+    id: "agent-winner", name: "Researcher", role: "research",
+    capabilities_json: '["web-search"]', status: "registered" as const,
+    created_at: 10, updated_at: 10
+  };
+  db.firstRows = [null, racedAgent];
+  db.batchError = new Error("UNIQUE constraint failed: agents.owner_id, agents.name");
+  const result = await new D1AgentTaskStore(db as unknown as D1Database).registerAgent(
+    "owner-a", { id: "agent-loser", name: "Researcher", role: "research", capabilities: ["web-search"] }
+  );
+  assert.equal(result.created, false);
+  assert.equal(result.agent.id, "agent-winner");
+});
+
+test("enqueueTask converges concurrent matching idempotency retries on the committed task", async () => {
+  const db = new FakeD1();
+  const requestHash = [...new Uint8Array(await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify({
+      title: "Review", description: "Review source evidence", role: "reviewer",
+      assignedAgentId: null, dependencies: []
+    }))
+  ))].map((part) => part.toString(16).padStart(2, "0")).join("");
+  const racedTask = {
+    id: "task-winner", title: "Review", description: "Review source evidence", role: "reviewer",
+    assigned_agent_id: null, status: "queued" as const, dependencies_json: "[]",
+    idempotency_key: "request-race", request_hash: requestHash,
+    created_at: 10, updated_at: 10
+  };
+  db.firstRows = [null, racedTask];
+  db.batchError = new Error("UNIQUE constraint failed: agent_tasks.owner_id, agent_tasks.idempotency_key");
+  const result = await new D1AgentTaskStore(db as unknown as D1Database).enqueueTask("owner-a", {
+    id: "task-loser", title: "Review", description: "Review source evidence", role: "reviewer",
+    dependencies: [], idempotencyKey: "request-race"
+  });
+  assert.equal(result.created, false);
+  assert.equal(result.task.id, "task-winner");
 });
 
 test("listTasks filters by authenticated owner", async () => {
