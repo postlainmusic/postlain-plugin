@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 const BASE = "https://mcp.postlain.com";
 const RESOURCE = BASE + "/mcp";
+const CIMD_CLIENT_ID = "https://raw.githubusercontent.com/postlainmusic/postlain-plugin/main/test/fixtures/cimd-client.json";
 
 const b64url = (value) => Buffer.from(value).toString("base64url");
 const REDIRECT_URI = "https://example.com/postlain-oauth-callback";
@@ -67,6 +68,45 @@ async function rpc(method, params, id) {
   return payload.result;
 }
 
+async function modernRpc(method, params, id, toolName) {
+  const headers = {
+    authorization: "Bearer " + accessToken,
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": method
+  };
+  if (toolName) headers["mcp-name"] = toolName;
+  const response = await request(BASE + "/mcp", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id,
+      method,
+      params: {
+        ...params,
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientInfo": { name: "postlain-stateless-e2e", version: "1.0.0" },
+          "io.modelcontextprotocol/clientCapabilities": {}
+        }
+      }
+    })
+  });
+  expectStatus(response, 200, "MCP 2026-07-28 " + method);
+  const body = await response.text();
+  let payload;
+  if (response.headers.get("content-type")?.includes("text/event-stream")) {
+    const data = body.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
+    payload = JSON.parse(data);
+  } else payload = JSON.parse(body);
+  assert.equal(payload.jsonrpc, "2.0", method + ": invalid stateless JSON-RPC response");
+  assert.ok(!payload.error, method + ": " + JSON.stringify(payload.error));
+  assert.equal(payload.result?.resultType, "complete", method + ": missing stateless resultType");
+  return payload.result;
+}
+
 async function authorizeClient(clientId, requestedScopes) {
   const verifier = b64url(randomBytes(32));
   const challenge = b64url(createHash("sha256").update(verifier).digest());
@@ -105,6 +145,9 @@ async function authorizeClient(clientId, requestedScopes) {
   assert.equal(callback.origin, "https://example.com");
   assert.equal(callback.pathname, "/postlain-oauth-callback");
   assert.equal(callback.searchParams.get("state"), state);
+  if (discovery.authorization_response_iss_parameter_supported === true) {
+    assert.equal(callback.searchParams.get("iss"), BASE, "RFC 9207 issuer parameter mismatch");
+  }
   const code = callback.searchParams.get("code");
   assert.ok(code, "Authorization callback missing code");
 
@@ -143,10 +186,30 @@ const registration = await request(BASE + "/oauth/register", {
 expectStatus(registration, 201, "dynamic client registration");
 const client = await registration.json();
 assert.ok(client.client_id, "DCR response missing client_id");
+assert.equal(discovery.client_id_metadata_document_supported, true, "OAuth server did not advertise CIMD support");
 
 // Obtain least-privilege read-only and full owner tokens. Write tools require an explicit mcp:write grant.
 const writeTokens = await authorizeClient(client.client_id, ["mcp:read", "mcp:write"]);
 const readTokens = await authorizeClient(client.client_id, ["mcp:read"]);
+const cimdTokens = await authorizeClient(CIMD_CLIENT_ID, ["mcp:read", "mcp:write"]);
+accessToken = cimdTokens.access_token;
+
+// MCP 2026-07-28 stateless discovery and tool round-trip through a CIMD-authenticated client.
+const modernDiscovery = await modernRpc("server/discover", {}, 2001);
+assert.ok(modernDiscovery.supportedVersions?.includes("2026-07-28"), "server/discover omitted MCP 2026-07-28");
+assert.ok(modernDiscovery.capabilities?.tools, "server/discover omitted tool capability");
+assert.equal(modernDiscovery.cacheScope, "private", "authenticated discovery must not be publicly cacheable");
+const modernToolList = await modernRpc("tools/list", {}, 2002);
+assert.ok(modernToolList.tools?.some((tool) => tool.name === "postlain_capabilities"), "stateless tools/list omitted POSTLAIN capabilities");
+assert.ok(Number.isFinite(modernToolList.ttlMs), "stateless tools/list omitted ttlMs");
+assert.equal(modernToolList.cacheScope, "private", "authenticated tool list must not be publicly cacheable");
+const modernCapabilityCall = await modernRpc("tools/call", {
+  name: "postlain_capabilities",
+  arguments: {}
+}, 2003, "postlain_capabilities");
+assert.ok(modernCapabilityCall.content?.some((item) => item.type === "text"), "stateless tools/call returned no text content");
+const modernCapabilityPayload = JSON.parse(modernCapabilityCall.content.find((item) => item.type === "text")?.text || "{}");
+assert.equal(modernCapabilityPayload.connector?.endpoint, RESOURCE, "stateless capability endpoint mismatch");
 accessToken = writeTokens.access_token;
 
 // MCP initialize
@@ -914,7 +977,10 @@ try {
 console.log(JSON.stringify({
   status: "passed",
   checks: [
-    "dynamic_client_registration",
+    "dynamic_client_registration_fallback",
+    "cimd_client_metadata_document_authorization",
+    "rfc9207_authorization_response_issuer_validation",
+    "mcp_2026_07_28_stateless_discovery_and_tool_round_trip",
     "server_side_one_time_owner_consent_with_pkce",
     "authorization_code_exchange",
     "access_and_refresh_token_issued",
