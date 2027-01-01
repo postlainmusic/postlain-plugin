@@ -68,4 +68,4 @@ The E2E run uses a temporary test memory and deletes it. It does not create a pe
 
 ## Current status
 
-The production Worker, OAuth connection flow, and owner-scoped Memory tools are deployed. The complete production OAuth/MCP/Memory round-trip test passes. General web search is now available through Firecrawl alongside Crossref and Wikipedia. Independent full-text claim verification, external tool execution, agent-to-agent orchestration, and POSTLAIN Office integration remain future work.
+The production Worker, OAuth connection flow, and owner-scoped Memory tools are deployed. The complete production OAuth/MCP/Memory round-trip test passes. General web search is now available through Firecrawl alongside Crossref and Wikipedia. Independent full-text claim verification, external tool execution, live agent dispatch, and POSTLAIN Office integration remain future work. A deterministic read-only delegation planner is available.
