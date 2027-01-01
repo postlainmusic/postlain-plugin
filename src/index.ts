@@ -33,6 +33,12 @@ type Env = {
   OAUTH_KV: KVNamespace;
   MEMORY_DB: D1Database;
   FIRECRAWL_API_KEY?: string;
+  GITHUB_TOKEN?: string;
+  CF_API_TOKEN?: string;
+  CF_ACCOUNT_ID?: string;
+  GITHUB_OWNER?: string;
+  ALLOWED_REPOS?: string;
+  ALLOW_DESTRUCTIVE?: string;
   MCP_RESOURCE: string;
   OAUTH_PROVIDER?: OAuthHelpers;
 };
