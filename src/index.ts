@@ -763,7 +763,7 @@ function createServer() {
     const agentTaskStore = new D1AgentTaskStore((env as unknown as Env).MEMORY_DB);
 
     const workflowStore = new D1WorkflowStore((env as unknown as Env).MEMORY_DB);
-    const workflowExecutor = new D1WorkflowExecutor((env as unknown as Env).MEMORY_DB, workflowStore, agentTaskStore);
+    const workflowExecutor = new D1WorkflowExecutor((env as unknown as Env).MEMORY_DB, workflowStore, agentTaskStore, env as unknown as PlatformAdminEnv);
 
     server.registerTool(
       "postlain_workflow_create",
@@ -803,6 +803,35 @@ function createServer() {
               type: z.literal("task.cancel"),
               criterion: z.string().trim().min(1).max(1000),
               taskId: z.string().trim().min(1).max(128)
+            }),
+            z.object({
+              type: z.literal("github.api"),
+              criterion: z.string().trim().min(1).max(1000),
+              method: z.enum(["GET", "HEAD"]).default("GET"),
+              path: z.string().trim().startsWith("/").max(2000),
+              query: z.record(z.string(), z.unknown()).optional()
+            }),
+            z.object({
+              type: z.literal("cloudflare.api"),
+              criterion: z.string().trim().min(1).max(1000),
+              method: z.enum(["GET", "HEAD"]).default("GET"),
+              path: z.string().trim().startsWith("/").max(2000),
+              query: z.record(z.string(), z.unknown()).optional()
+            }),
+            z.object({
+              type: z.literal("github.repo_commit"),
+              criterion: z.string().trim().min(1).max(1000),
+              owner: z.string().trim().min(1).max(100).optional(),
+              repo: z.string().trim().min(1).max(100),
+              branch: z.string().trim().min(1).max(255).default("main"),
+              message: z.string().trim().min(1).max(500),
+              expectedHeadSha: z.string().regex(/^[a-f0-9]{40}$/i),
+              idempotencyKey: z.string().trim().min(8).max(160),
+              files: z.array(z.object({
+                path: z.string().trim().min(1).max(500),
+                content: z.string().max(1000000),
+                mode: z.enum(["100644", "100755"]).default("100644")
+              })).min(1).max(30)
             })
           ])).max(50).default([]),
           riskLevel: RiskLevel,
@@ -886,7 +915,7 @@ function createServer() {
       {
         scopeChallenge: requireWriteScope,
         title: "Execute Approved Plugin Workflow",
-        description: "Execute only the Plugin-native allowlisted actions persisted in an approved workflow: agent registration/status and task enqueue/cancel. Uses action leases, bounded retries, idempotent store operations, durable receipts, and audit events. High/critical workflows require an approved one-time browser link. This does not contact remote agents or execute arbitrary external tools.",
+        description: "Execute approved workflow actions across Plugin-owned agent/task records and token-authorized GitHub/Cloudflare read APIs, plus idempotent GitHub multi-file commits. GitHub commits are high-risk and require the one-time browser approval link; commits use expected HEAD and an idempotency key. Actions use leases, bounded retries, durable receipts, and audit events. Remote-agent dispatch and arbitrary non-idempotent external writes are not performed by this executor.",
         inputSchema: z.object({ workflowId: z.string().trim().min(1).max(128) })
       },
       async ({ workflowId }) => {

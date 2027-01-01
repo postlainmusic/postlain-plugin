@@ -88,3 +88,17 @@ test("non-executable workflows still require evidence for every acceptance crite
     }]
   }), ["Missing evidence for: Review complete"]);
 });
+
+
+test("external workflow actions classify read-only platform calls as low risk and GitHub commits as high risk", () => {
+  assert.equal(workflowActionRiskLevel({
+    type: "github.api", criterion: "Read repository", method: "GET", path: "/repos/postlainmusic/postlain-plugin"
+  }), "low");
+  assert.equal(workflowActionRiskLevel({
+    type: "cloudflare.api", criterion: "Read worker", method: "GET", path: "/accounts/example/workers/scripts"
+  }), "low");
+  assert.equal(workflowActionRiskLevel({
+    type: "github.repo_commit", criterion: "Commit change", repo: "postlain-plugin", branch: "main",
+    message: "Update", expectedHeadSha: "a".repeat(40), idempotencyKey: "commit-key-0001", files: [{ path: "README.md", content: "update" }]
+  }), "high");
+});

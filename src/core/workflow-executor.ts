@@ -1,4 +1,5 @@
 import { D1AgentTaskStore } from "./agent-task-store";
+import { callGitHub, callCloudflare, repoCommitBatch, type PlatformEnv } from "./platform-admin";
 import {
   D1WorkflowStore,
   type WorkflowAction,
@@ -65,7 +66,8 @@ export class D1WorkflowExecutor {
   constructor(
     private readonly db: D1Database,
     private readonly workflows: D1WorkflowStore,
-    private readonly agents: D1AgentTaskStore
+    private readonly agents: D1AgentTaskStore,
+    private readonly platformEnv: PlatformEnv
   ) {}
 
   private async readAction(ownerId: string, workflowId: string, actionId: string): Promise<ActionRow> {
@@ -104,6 +106,20 @@ export class D1WorkflowExecutor {
         const result = await this.agents.cancelTask(ownerId, action.taskId);
         return { task: result.task, changed: result.changed };
       }
+      case "github.api":
+        return callGitHub(this.platformEnv, { method: action.method, path: action.path, query: action.query });
+      case "cloudflare.api":
+        return callCloudflare(this.platformEnv, { method: action.method, path: action.path, query: action.query });
+      case "github.repo_commit":
+        return repoCommitBatch(this.platformEnv, {
+          owner: action.owner,
+          repo: action.repo,
+          branch: action.branch,
+          message: action.message,
+          expected_head_sha: action.expectedHeadSha,
+          idempotency_key: action.idempotencyKey,
+          files: action.files
+        });
     }
   }
 
@@ -209,7 +225,7 @@ export class D1WorkflowExecutor {
     if (detail.actions.length === 0) throw new Error("Workflow has no Plugin-native actions to execute.");
     if (detail.workflow.status === "completed") {
       return {
-        workflow: detail, pluginActionsExecuted: true, externalActionExecuted: false,
+        workflow: detail, pluginActionsExecuted: detail.actions.some((item) => item.input.type.startsWith("agent.") || item.input.type.startsWith("task.")), externalActionExecuted: detail.actions.some((item) => item.input.type.startsWith("github.") || item.input.type.startsWith("cloudflare.")),
         receipts: detail.actions.filter((action) => action.status === "succeeded").map((action) => ({
           actionId: action.id, type: action.input.type, status: "succeeded" as const, result: action.result
         }))
@@ -240,8 +256,8 @@ export class D1WorkflowExecutor {
           const latest = await this.workflows.get(ownerId, workflowId);
           return {
             workflow: latest,
-            pluginActionsExecuted: true,
-            externalActionExecuted: false,
+            pluginActionsExecuted: latest.actions.some((item) => item.input.type.startsWith("agent.") || item.input.type.startsWith("task.")),
+            externalActionExecuted: latest.actions.some((item) => item.input.type.startsWith("github.") || item.input.type.startsWith("cloudflare.")),
             receipts: latest.actions.filter((item) => item.status === "succeeded").map((item) => ({
               actionId: item.id, type: item.input.type, status: "succeeded" as const, result: item.result
             })),
@@ -263,8 +279,8 @@ export class D1WorkflowExecutor {
     detail = await this.workflows.get(ownerId, workflowId);
     return {
       workflow: detail,
-      pluginActionsExecuted: true,
-      externalActionExecuted: false,
+      pluginActionsExecuted: detail.actions.some((item) => item.input.type.startsWith("agent.") || item.input.type.startsWith("task.")),
+      externalActionExecuted: detail.actions.some((item) => item.input.type.startsWith("github.") || item.input.type.startsWith("cloudflare.")),
       receipts: detail.actions.filter((action) => action.status === "succeeded").map((action) => ({
         actionId: action.id, type: action.input.type, status: "succeeded" as const, result: action.result
       }))

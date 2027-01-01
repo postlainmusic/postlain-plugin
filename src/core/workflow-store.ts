@@ -4,7 +4,10 @@ export type WorkflowAction =
   | { type: "agent.register"; criterion: string; name: string; role: string; capabilities: string[] }
   | { type: "agent.set_status"; criterion: string; agentId: string; status: "registered" | "disabled" }
   | { type: "task.enqueue"; criterion: string; title: string; description: string; role: string; assignedAgentId?: string; dependencies: string[] }
-  | { type: "task.cancel"; criterion: string; taskId: string };
+  | { type: "task.cancel"; criterion: string; taskId: string }
+  | { type: "github.api"; criterion: string; method: "GET" | "HEAD"; path: string; query?: Record<string, unknown> }
+  | { type: "cloudflare.api"; criterion: string; method: "GET" | "HEAD"; path: string; query?: Record<string, unknown> }
+  | { type: "github.repo_commit"; criterion: string; owner?: string; repo: string; branch: string; message: string; expectedHeadSha: string; idempotencyKey: string; files: Array<{ path: string; content: string; mode?: "100644" | "100755" }> };
 
 export type WorkflowCreateInput = WorkflowInput & { actions?: WorkflowAction[] };
 export type PersistedWorkflowInput = WorkflowInput & { actions: WorkflowAction[] };
@@ -28,6 +31,9 @@ export function workflowActionRiskLevel(action: WorkflowAction): WorkflowInput["
     case "task.enqueue": return "medium";
     case "agent.set_status":
     case "task.cancel": return "high";
+    case "github.api":
+    case "cloudflare.api": return "low";
+    case "github.repo_commit": return "high";
   }
 }
 
@@ -288,7 +294,17 @@ export class D1WorkflowStore {
         ...(action.type === "agent.register" ? { name: action.name.trim(), role: action.role.trim(), capabilities: cleanUnique(action.capabilities) } : {}),
         ...(action.type === "task.enqueue" ? { title: action.title.trim(), description: action.description.trim(), role: action.role.trim(), dependencies: cleanUnique(action.dependencies ?? []) } : {}),
         ...(action.type === "agent.set_status" ? { agentId: action.agentId.trim() } : {}),
-        ...(action.type === "task.cancel" ? { taskId: action.taskId.trim() } : {})
+        ...(action.type === "task.cancel" ? { taskId: action.taskId.trim() } : {}),
+        ...((action.type === "github.api" || action.type === "cloudflare.api") ? { path: action.path.trim() } : {}),
+        ...(action.type === "github.repo_commit" ? {
+          owner: action.owner?.trim(),
+          repo: action.repo.trim(),
+          branch: action.branch.trim(),
+          message: action.message.trim(),
+          expectedHeadSha: action.expectedHeadSha.trim(),
+          idempotencyKey: action.idempotencyKey.trim(),
+          files: action.files.map((file) => ({ ...file, path: file.path.trim() }))
+        } : {})
       })) as WorkflowAction[]
     };
     if (!cleanInput.objective || !cleanInput.deliverable || cleanInput.acceptanceCriteria.length === 0) {
