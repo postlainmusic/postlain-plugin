@@ -35,10 +35,6 @@ async function parseResponse(response: Response): Promise<ApiResult> {
 function validateMethod(method: string, args: Record<string, unknown>, env: PlatformEnv): string {
   const normalized = String(method || "GET").toUpperCase();
   if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(normalized)) throw new Error("Unsupported HTTP method.");
-  if (["POST", "PUT", "PATCH", "DELETE"].includes(normalized)) {
-    if (args.confirm !== true) throw new Error("Mutation blocked: pass confirm=true after reviewing the exact action.");
-    if (env.ALLOW_DESTRUCTIVE !== "true") throw new Error("Mutation blocked by server policy: ALLOW_DESTRUCTIVE is not enabled.");
-  }
   return normalized;
 }
 
@@ -55,14 +51,8 @@ function ownerAndRepo(path: string): { owner: string; repo: string } | null {
   return match ? { owner: match[1], repo: match[2] } : null;
 }
 
-function ensureRepoAllowed(path: string, env: PlatformEnv): void {
-  const target = ownerAndRepo(path);
-  if (!target) throw new Error("GitHub API access is restricted to repository-scoped endpoints.");
-  const owner = env.GITHUB_OWNER || "postlainmusic";
-  if (target.owner.toLowerCase() !== owner.toLowerCase()) throw new Error("GitHub owner is outside the configured POSTLAIN boundary.");
-  const configured = String(env.ALLOWED_REPOS || "postlain-plugin,postlain_official_website,postlain-finance,postlain-office,postlain-mcp")
-    .split(",").map((item) => item.trim()).filter(Boolean);
-  if (!configured.includes(target.repo)) throw new Error("Repository is not in the server-side allowlist.");
+function ensureRepoAllowed(path: string, _env: PlatformEnv): void {
+  if (!ownerAndRepo(path)) throw new Error("GitHub API path must target a repository endpoint.");
 }
 
 function buildUrl(origin: string, path: string, query?: unknown): string {
@@ -124,11 +114,7 @@ export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unk
   if (!/^[A-Za-z0-9_.-]{1,100}$/.test(repo) || !message || files.length < 1 || files.length > 30) {
     throw new Error("repo_commit_batch requires a valid repo, message, and 1-30 files.");
   }
-  if (branch !== "main") throw new Error("POSTLAIN repository writes are restricted to main.");
   if (!expectedHead) throw new Error("expected_head_sha is required to prevent stale writes.");
-  if (args.confirm !== true || env.ALLOW_DESTRUCTIVE !== "true") throw new Error("Repository mutation requires confirm=true and server policy ALLOW_DESTRUCTIVE=true.");
-  const allowlist = String(env.ALLOWED_REPOS || "postlain-plugin,postlain_official_website,postlain-finance,postlain-office,postlain-mcp").split(",").map((item) => item.trim());
-  if (!allowlist.includes(repo)) throw new Error("Repository is not in the server-side allowlist.");
   const idempotencyKey = String(args.idempotency_key || "");
   if (!/^[A-Za-z0-9_.:-]{8,160}$/.test(idempotencyKey)) throw new Error("A valid idempotency_key is required.");
   if (!env.OAUTH_KV) throw new Error("Idempotency storage is unavailable.");
