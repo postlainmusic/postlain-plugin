@@ -251,21 +251,21 @@ for (let index = 0; index < calls.length; index += 1) {
 
 const research = await rpc("tools/call", {
   name: "postlain_research_search",
-  arguments: { query: "quantum computing", providers: ["crossref"], limitPerProvider: 2 }
+  arguments: { query: "POSTLAIN Plugin Cloudflare Worker", providers: ["firecrawl"], limitPerProvider: 2 }
 }, 9);
 assert.ok(research && Array.isArray(research.content), "research_search: missing MCP content");
 assert.notEqual(research.isError, true, "research_search returned isError");
 const researchPayload = JSON.parse(research.content.find((item) => item.type === "text")?.text || "{}");
-assert.equal(researchPayload.query, "quantum computing");
-const crossref = researchPayload.providers?.find((provider) => provider.provider === "crossref");
-assert.ok(crossref, "research_search omitted the Crossref provider result");
-assert.ok(crossref.results?.length > 0, "Crossref returned no source records for the E2E query");
-assert.ok(crossref.results.every((item) =>
+assert.equal(researchPayload.query, "POSTLAIN Plugin Cloudflare Worker");
+const firecrawl = researchPayload.providers?.find((provider) => provider.provider === "firecrawl");
+assert.ok(firecrawl, "research_search omitted the Firecrawl provider result");
+assert.ok(firecrawl.results?.length > 0, "Firecrawl returned no source records for the E2E query");
+assert.ok(firecrawl.results.every((item) =>
   item.source?.url?.startsWith("https://") &&
-  item.source?.id?.startsWith("crossref:") &&
+  item.source?.id?.startsWith("firecrawl:") &&
   Number.isFinite(item.source?.retrievedAt) &&
   /^[a-f0-9]{64}$/.test(item.source?.contentHash || "")
-), "research_search returned a source record without canonical provenance metadata");
+), "research_search returned a Firecrawl source record without canonical provenance metadata");
 
 const memoryKey = "production-e2e-" + randomBytes(8).toString("hex");
 let memoryId;
@@ -325,7 +325,7 @@ console.log(JSON.stringify({
     "tools_list",
     "all_foundation_tools_called",
     "research_review_citation_round_trip",
-    "live_crossref_source_discovery",
+    "live_firecrawl_web_source_discovery",
     "memory_remember_recall_forget_round_trip"
   ],
   protocolVersion,
