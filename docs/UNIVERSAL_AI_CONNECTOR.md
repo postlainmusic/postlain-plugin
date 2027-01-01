@@ -6,7 +6,7 @@ POSTLAIN Plugin is the canonical remote MCP gateway for supported AI clients. Us
 
 `https://postlain-plugin.postlain-music.workers.dev/mcp`
 
-Authentication uses OAuth 2.1 with PKCE and dynamic client registration. Each provider registers as its own OAuth client and receives its own authorization grant and tokens. The server maps approved grants to the personal POSTLAIN owner identity. Do not distribute a shared permanent bearer token or put the owner bootstrap secret in provider configuration.
+Authentication uses OAuth 2.1 with PKCE. The server enables OAuth Client ID Metadata Documents (CIMD) and retains Dynamic Client Registration (DCR) as a compatibility fallback. MCP's 2026-07-28 specification prefers CIMD and deprecates DCR for new implementations. Each provider registers as its own OAuth client and receives its own authorization grant and tokens. The server maps approved grants to the personal POSTLAIN owner identity. Do not distribute a shared permanent bearer token or put the owner bootstrap secret in provider configuration.
 
 Existing OAuth grants are independent. Revoking one client must not require rotating credentials for other clients. A client that supports OAuth revocation should use its provider's disconnect/revoke control.
 
@@ -58,11 +58,11 @@ Use the OAuth flow presented by the client. If the installed Antigravity version
 - Keep existing tool names and input fields backward compatible. Add optional fields before considering a breaking change.
 - Version the MCP server independently from the connector URL. A server deployment does not require users to delete and recreate the connection.
 - Clients normally discover tools with `tools/list`. Clients that cache tool definitions may need their own refresh/reconnect action after a tool-schema change. Do not claim instant refresh on every client.
-- Send `notifications/tools/list_changed` only when the server actually supports dynamic tool-registry changes and the client negotiated the capability. A static deployment alone is not a dynamic list-change event.
+- The current gateway exposes a static tool registry and does not advertise `listChanged` or implement the 2026-07-28 `subscriptions/listen` notification stream. Do not claim live tool-list push updates yet. For compatible deployments, keep the endpoint and existing tool contracts stable; clients that cache changed schemas may need their own refresh/reconnect action. Implement notifications only after the server supports the negotiated subscription flow.
 - Maintain provider compatibility tests for OAuth discovery, PKCE, callback redirect, token exchange, MCP initialize, tools/list, and a representative tool call.
 - Keep `postlain-mcp` online until Gemini mobile verification is recorded against the new gateway. Retiring it is a separate release action, not an automatic side effect of deploying this repository.
 
-## Security model
+## Protocol compatibility
 
 - HTTPS only; OAuth 2.1 authorization code flow with PKCE.
 - Separate OAuth client registrations and grants per AI provider.
