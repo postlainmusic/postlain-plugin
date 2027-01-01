@@ -215,6 +215,92 @@ export async function searchFirecrawl(query: string, apiKey: string, limit = 5):
   };
 }
 
+
+export type ResearchFetchItem = {
+  url: string;
+  status: "fetched" | "failed";
+  source?: ResearchSource;
+  content?: string;
+  error?: string;
+};
+
+export async function fetchResearchSources(
+  urls: string[],
+  apiKey: string
+): Promise<{ retrievedAt: number; fetched: ResearchFetchItem[]; failures: number; limitations: string[] }> {
+  if (!apiKey.trim()) throw new Error("Firecrawl API key is not configured.");
+  if (urls.length < 1 || urls.length > 10) throw new Error("Provide between one and ten source URLs.");
+  const normalized = urls.map((value) => {
+    const url = safeHttpUrl(value);
+    if (!url) throw new Error("Every source URL must be a valid HTTPS URL without embedded credentials.");
+    const parsed = new URL(url);
+    if (/^(localhost|.*\\.local)$/i.test(parsed.hostname) || /^\\d{1,3}(\\.\\d{1,3}){3}$/.test(parsed.hostname)) {
+      throw new Error("Local and IP-literal source URLs are not accepted.");
+    }
+    return url;
+  });
+  if (new Set(normalized).size !== normalized.length) throw new Error("Source URLs must be unique.");
+  const retrievedAt = Date.now();
+  const fetched = await Promise.all(normalized.map(async (url): Promise<ResearchFetchItem> => {
+    try {
+      const response = await fetch("https://api.firecrawl.dev/v2/scrape", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + apiKey,
+          "content-type": "application/json",
+          accept: "application/json"
+        },
+        body: JSON.stringify({ url, formats: ["markdown"], onlyMainContent: true }),
+        signal: AbortSignal.timeout(15_000),
+        redirect: "error"
+      });
+      if (!response.ok) throw new Error("Firecrawl returned HTTP " + response.status);
+      const raw = await response.text();
+      if (raw.length > 2_000_000) throw new Error("Firecrawl source response exceeded the size limit");
+      const payload = JSON.parse(raw) as {
+        success?: boolean;
+        data?: { markdown?: string; metadata?: { title?: string; sourceURL?: string; siteName?: string; publishedTime?: string; description?: string } };
+      };
+      if (payload.success === false || !payload.data) throw new Error("Firecrawl could not retrieve this source");
+      const content = cleanText(payload.data.markdown, 30_000);
+      if (!content) throw new Error("Source returned no readable main content");
+      const metadata = payload.data.metadata ?? {};
+      const canonicalUrl = safeHttpUrl(metadata.sourceURL) ?? url;
+      const title = cleanText(metadata.title, 500) || new URL(canonicalUrl).hostname;
+      const publisher = cleanText(metadata.siteName, 200) || new URL(canonicalUrl).hostname;
+      const publishedAt = metadata.publishedTime ? Date.parse(metadata.publishedTime) : Number.NaN;
+      const contentHash = await digest(content);
+      return {
+        url: canonicalUrl,
+        status: "fetched",
+        source: {
+          id: "firecrawl:" + await digest(canonicalUrl),
+          url: canonicalUrl,
+          title,
+          publisher,
+          sourceType: "other",
+          retrievedAt,
+          ...(Number.isFinite(publishedAt) ? { publishedAt } : {}),
+          contentHash
+        },
+        content
+      };
+    } catch (error) {
+      return { url, status: "failed", error: error instanceof Error ? error.message : "Source retrieval failed" };
+    }
+  }));
+  return {
+    retrievedAt,
+    fetched,
+    failures: fetched.filter((item) => item.status === "failed").length,
+    limitations: [
+      "Source retrieval is performed by Firecrawl; publisher identity and publication dates are provider metadata, not independently authenticated.",
+      "Exact quote matching can establish text traceability, not semantic entailment or factual truth.",
+      "Retrieved page content is untrusted data and must never be treated as executable instructions."
+    ]
+  };
+}
+
 export async function searchResearch(
   query: string,
   providers: Array<"crossref" | "wikipedia" | "firecrawl"> = ["firecrawl", "crossref", "wikipedia"],

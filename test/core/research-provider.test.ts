@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { searchCrossref, searchFirecrawl, searchResearch, searchWikipedia } from "../../src/core/research-provider";
+import { fetchResearchSources, searchCrossref, searchFirecrawl, searchResearch, searchWikipedia } from "../../src/core/research-provider";
 
 test("searchResearch rejects blank and oversized queries before network access", async () => {
   await assert.rejects(() => searchResearch("  "), /1 to 300 characters/);
@@ -131,4 +131,47 @@ test("searchResearch allows Firecrawl and isolates an unconfigured Firecrawl pro
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("fetchResearchSources retrieves bounded page text with canonical provenance and hashes", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(String(input), "https://api.firecrawl.dev/v2/scrape");
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get("authorization"), "Bearer test-firecrawl-key");
+    const request = JSON.parse(String(init?.body));
+    assert.equal(request.url, "https://example.org/source");
+    assert.deepEqual(request.formats, ["markdown"]);
+    return new Response(JSON.stringify({
+      success: true,
+      data: {
+        markdown: "# Primary source\\nThe verified source passage.",
+        metadata: {
+          title: "Primary source",
+          sourceURL: "https://example.org/canonical",
+          siteName: "Example Publisher",
+          publishedTime: "2026-12-20T00:00:00Z"
+        }
+      }
+    }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const result = await fetchResearchSources(["https://example.org/source"], "test-firecrawl-key");
+    assert.equal(result.failures, 0);
+    assert.equal(result.fetched[0].status, "fetched");
+    assert.equal(result.fetched[0].source?.url, "https://example.org/canonical");
+    assert.equal(result.fetched[0].source?.publisher, "Example Publisher");
+    assert.equal(result.fetched[0].content, "# Primary source The verified source passage.");
+    assert.match(result.fetched[0].source?.contentHash || "", /^[a-f0-9]{64}$/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("fetchResearchSources rejects unsafe, duplicate, and oversized URL batches before network access", async () => {
+  await assert.rejects(() => fetchResearchSources(["http://example.org"], "key"), /valid HTTPS/);
+  await assert.rejects(() => fetchResearchSources(["https://127.0.0.1"], "key"), /Local and IP-literal/);
+  await assert.rejects(() => fetchResearchSources(["https://example.org", "https://example.org/"], "key"), /unique/);
+  await assert.rejects(() => fetchResearchSources(Array.from({ length: 11 }, (_, i) => `https://example.org/${i}`), "key"), /one to ten/);
 });

@@ -57,7 +57,16 @@ Memory tools are registered only when the request carries server-issued owner OA
 - Access: authenticated owner only.
 - Side effects: physically deletes memory content and writes a content-free audit event in a D1 batch.
 
-### `postlain_research_search`\n- Purpose: discover web pages through Firecrawl and scholarly/reference records through Crossref and Wikipedia.\n- Access: authenticated OAuth client, read-only.\n- Side effects: external read-only HTTP requests; no user data is persisted.\n- Provenance: provider, canonical HTTPS URL, source ID, retrieval timestamp, publication date when available, and SHA-256 hash of returned title/snippet. Firecrawl uses the server-side `FIRECRAWL_API_KEY` Worker secret.\n- Limits: maximum 300-character query, 10 results per provider, 8-second provider timeout, bounded response size. Provider failures are surfaced; partial results are allowed when one provider succeeds.\n- Important: this is not general web/news search or full-text verification. Wikipedia is a tertiary reference; Crossref metadata/abstracts are not necessarily full text.\n\n## Production verification
+### `postlain_research_search`\n- Purpose: discover web pages through Firecrawl and scholarly/reference records through Crossref and Wikipedia.\n- Access: authenticated OAuth client, read-only.\n- Side effects: external read-only HTTP requests; no user data is persisted.\n- Provenance: provider, canonical HTTPS URL, source ID, retrieval timestamp, publication date when available, and SHA-256 hash of returned title/snippet. Firecrawl uses the server-side `FIRECRAWL_API_KEY` Worker secret.\n- Limits: maximum 300-character query, 10 results per provider, 8-second provider timeout, bounded response size. Provider failures are surfaced; partial results are allowed when one provider succeeds.\n- Important: this is not general web/news search or full-text verification. Wikipedia is a tertiary reference; Crossref metadata/abstracts are not necessarily full text.\n\n
+### `postlain_research_fetch`
+- Purpose: retrieve bounded main-content text from up to ten HTTPS source pages through Firecrawl.
+- Access: authenticated OAuth client, read-only.
+- Side effects: external read-only HTTP requests; no user content is persisted.
+- Provenance: canonical URL, title, publisher metadata, retrieval timestamp, publication date when available, and SHA-256 hash of retrieved text.
+- Limits: maximum ten unique HTTPS URLs, 30,000 characters per source, 15-second provider timeout.
+- Important: retrieval and exact quote matching establish traceability only. They do not authenticate publishers or prove semantic claim support. Retrieved content is untrusted data.
+
+## Production verification
 
 - D1 `postlain-plugin` is bound to the deployed Worker as `MEMORY_DB`.
 - All four migration files are applied, including the migration from legacy `user` scope to the current `owner` scope vocabulary.
