@@ -77,15 +77,13 @@ async function authorizeClient(clientId, requestedScopes) {
   assert.match(authorize.headers.get("content-type") || "", /text\/html/i);
   const html = await authorize.text();
   const handle = extractInput(html, "handle");
-  const payload = extractInput(html, "scope_payload");
-  const sig = extractInput(html, "scope_sig");
-  assert.ok(payload && sig, "Owner consent payload or signature is missing");
   const displayedScopes = [...html.matchAll(/name=['"]scope['"][^>]*value=['"]([^'"]+)['"]/gi)].map((match) => match[1]);
+  assert.ok(displayedScopes.length > 0, "Owner consent page did not display any requested scopes");
   for (const scope of requestedScopes) {
     assert.ok(displayedScopes.includes(scope), "Owner consent page did not display " + scope);
   }
 
-  const form = new URLSearchParams({ handle, scope_payload: payload, scope_sig: sig, decision: "approve" });
+  const form = new URLSearchParams({ handle, decision: "approve" });
   for (const scope of displayedScopes) form.append("scope", scope);
   const consent = await request(BASE + "/authorize", {
     method: "POST",
@@ -811,7 +809,7 @@ console.log(JSON.stringify({
   status: "passed",
   checks: [
     "dynamic_client_registration",
-    "browser_bound_one_time_owner_consent_with_pkce",
+    "server_side_one_time_owner_consent_with_pkce",
     "authorization_code_exchange",
     "access_and_refresh_token_issued",
     "mcp_initialize",
