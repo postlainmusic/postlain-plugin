@@ -105,6 +105,10 @@ async function sha256(value: string): Promise<string> {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(bytes)].map((part) => part.toString(16).padStart(2, "0")).join("");
 }
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
 function mapWorkflow(row: WorkflowRow): PersistedWorkflow {
   return {
     id: row.id, objective: row.objective, deliverable: row.deliverable, status: row.status,
@@ -197,7 +201,7 @@ export class D1WorkflowStore {
     ownerId: string,
     input: WorkflowInput,
     idempotencyKey: string
-  ): Promise<{ workflow: WorkflowDetail; created: boolean }> {
+  ): Promise<{ workflow: WorkflowDetail; created: boolean; approvalToken?: string }> {
     if (!ownerId.trim()) throw new Error("Authenticated owner is required.");
     const key = idempotencyKey.trim();
     if (!key) throw new Error("Workflow idempotency key is required.");
@@ -220,7 +224,18 @@ export class D1WorkflowStore {
       if (existing.request_hash !== requestHash) {
         throw new Error("Workflow idempotency key was already used for a different plan.");
       }
-      return { workflow: await this.get(ownerId, existing.workflow_id), created: false };
+      const existingWorkflow = await this.get(ownerId, existing.workflow_id);
+      if (existingWorkflow.requiresHumanApproval) {
+        const approvalToken = randomToken();
+        const approvalTokenHash = await sha256(approvalToken);
+        const rotated = await this.db.prepare(
+          "UPDATE approvals SET approval_token_hash = ?, browser_nonce_hash = NULL, browser_nonce_expires_at = NULL, expires_at = ? WHERE workflow_id = ? AND workflow_version = ? AND decision = 'pending'"
+        ).bind(approvalTokenHash, Date.now() + 86_400_000, existing.workflow_id, existingWorkflow.workflow.version).run();
+        if (Number(rotated.meta.changes ?? 0) > 0) {
+          return { workflow: existingWorkflow, created: false, approvalToken };
+        }
+      }
+      return { workflow: existingWorkflow, created: false };
     }
 
     const now = Date.now();
@@ -228,6 +243,8 @@ export class D1WorkflowStore {
     const requiresHumanApproval = cleanInput.riskLevel === "high" || cleanInput.riskLevel === "critical";
     const status: PersistedWorkflowStatus = requiresHumanApproval ? "awaiting_approval" : "draft";
     const currentStage = workflowStageForStatus(status);
+    const approvalToken = requiresHumanApproval ? randomToken() : undefined;
+    const approvalTokenHash = approvalToken ? await sha256(approvalToken) : null;
     const statements = [
       this.db.prepare(
         "INSERT INTO workflows (id, owner_id, objective, deliverable, status, risk_level, current_stage, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)"
@@ -241,8 +258,8 @@ export class D1WorkflowStore {
     ];
     if (requiresHumanApproval) {
       statements.push(this.db.prepare(
-        "INSERT INTO approvals (id, workflow_id, workflow_version, action_hash, requested_by, approver_id, decision, reason, created_at, expires_at, decided_at) VALUES (?, ?, 1, ?, 'postlain-plugin', NULL, 'pending', 'Human approval is required before execution.', ?, ?, NULL)"
-      ).bind(crypto.randomUUID(), workflowId, await sha256(planJson), now, now + 86_400_000));
+        "INSERT INTO approvals (id, workflow_id, workflow_version, action_hash, requested_by, approver_id, decision, reason, created_at, expires_at, decided_at, approval_token_hash, browser_nonce_hash, browser_nonce_expires_at) VALUES (?, ?, 1, ?, 'postlain-plugin', NULL, 'pending', 'Human approval is required before execution.', ?, ?, NULL, ?, NULL, NULL)"
+      ).bind(crypto.randomUUID(), workflowId, await sha256(planJson), now, now + 86_400_000, approvalTokenHash));
     }
     statements.push(this.db.prepare(
       "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) VALUES (?, ?, 'workflow.create', 'workflow', ?, ?, 'success', ?)"
@@ -250,14 +267,25 @@ export class D1WorkflowStore {
 
     try {
       await this.db.batch(statements);
-      return { workflow: await this.get(ownerId, workflowId), created: true };
+      return { workflow: await this.get(ownerId, workflowId), created: true, ...(approvalToken ? { approvalToken } : {}) };
     } catch (error) {
       const raced = await this.findEvent(ownerId, eventKey);
       if (raced) {
         if (raced.request_hash !== requestHash) {
           throw new Error("Workflow idempotency key was already used for a different plan.");
         }
-        return { workflow: await this.get(ownerId, raced.workflow_id), created: false };
+        const racedWorkflow = await this.get(ownerId, raced.workflow_id);
+        if (racedWorkflow.requiresHumanApproval) {
+          const approvalToken = randomToken();
+          const approvalTokenHash = await sha256(approvalToken);
+          const rotated = await this.db.prepare(
+            "UPDATE approvals SET approval_token_hash = ?, browser_nonce_hash = NULL, browser_nonce_expires_at = NULL, expires_at = ? WHERE workflow_id = ? AND workflow_version = ? AND decision = 'pending'"
+          ).bind(approvalTokenHash, Date.now() + 86_400_000, raced.workflow_id, racedWorkflow.workflow.version).run();
+          if (Number(rotated.meta.changes ?? 0) > 0) {
+            return { workflow: racedWorkflow, created: false, approvalToken };
+          }
+        }
+        return { workflow: racedWorkflow, created: false };
       }
       throw error;
     }
