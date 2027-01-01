@@ -798,7 +798,7 @@ const externalWorkflowCreated = await rpc("tools/call", {
       { type: "cloudflare.api", criterion: "Cloudflare Worker inventory retrieved", method: "GET", path: "/accounts/5da953b3d1c0e1c733cf2285f8e7ab39/workers/scripts" }
     ],
     riskLevel: "low",
-    idempotencyKey: "production-e2e-external-github-read-v1"
+    idempotencyKey: "production-e2e-external-platform-read-v2"
   }
 }, 90);
 assert.notEqual(externalWorkflowCreated.isError, true, "external workflow creation failed: " + JSON.stringify(externalWorkflowCreated.content));
@@ -812,7 +812,7 @@ const externalApproved = await rpc("tools/call", {
     expectedVersion: externalWorkflowPayload.workflow.workflow.version,
     targetStatus: "approved",
     reason: "Approve the bounded read-only GitHub metadata request.",
-    idempotencyKey: "production-e2e-external-github-approve-v1"
+    idempotencyKey: "production-e2e-external-platform-approve-v2"
   }
 }, 91);
 assert.notEqual(externalApproved.isError, true, "external workflow approval transition failed");
