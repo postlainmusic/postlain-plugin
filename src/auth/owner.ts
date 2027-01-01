@@ -16,7 +16,7 @@ function page(title: string, body: string, status = 200, extra?: HeadersInit): R
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("cache-control", "no-store");
   headers.set("referrer-policy", "no-referrer");
-  headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com https://*.openai.com; base-uri 'none'; frame-ancestors 'none'");
+  headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
   headers.set("x-content-type-options", "nosniff");
   return new Response(
     "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" +
@@ -137,7 +137,7 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     const publisher = details.clientDomain
       ? "Published by <strong>" + escapeHtml(details.clientDomain) + "</strong>."
       : "This application registered its own name.";
-    const body = "<p>Connect this ChatGPT client to your personal POSTLAIN Plugin.</p>" +
+    const body = "<p>Connect this AI app to your personal POSTLAIN Plugin.</p>" +
       "<p>" + publisher + " Access will be sent to <strong>" + escapeHtml(details.redirectHost) + "</strong>.</p>" +
       (details.redirectIsLoopback ? "<p><strong>This sends access to an app on your device. Continue only if you started this connection.</strong></p>" : "") +
       "<p>Requested access:</p>" + scopeList +

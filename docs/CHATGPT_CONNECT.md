@@ -1,46 +1,14 @@
 # Connect POSTLAIN Plugin to ChatGPT
 
-## Prerequisites
+POSTLAIN Plugin is a shared remote MCP gateway. For the full provider matrix and migration policy, see [Universal AI Connector](UNIVERSAL_AI_CONNECTOR.md).
 
-- No Google OAuth client, Google callback URL, or POSTLAIN ID database is needed.
+1. Open ChatGPT on the web and open the custom MCP app/plugin setup.
+2. Add `https://postlain-plugin.postlain-music.workers.dev/mcp` as the remote MCP endpoint.
+3. Select OAuth and complete the POSTLAIN consent screen.
+4. Review the requested scopes, discover the tools, and test `postlain_capabilities`.
 
-- A deployed public HTTPS MCP endpoint.
-- The endpoint responds to health checks.
-- The MCP endpoint supports Streamable HTTP at `/mcp`.
-- MCP Inspector can initialize the server, list tools, and call each tool.
-- Authentication mode matches the server's actual security model.
-
-## Add a custom MCP server
-
-1. Open ChatGPT on the web.
-2. Open Plugins and choose the option to add a custom MCP server.
-3. Enter the name **POSTLAIN Plugin** and a short description.
-4. Enter the public HTTPS endpoint, including `/mcp`.
-5. Select the server's OAuth 2.1 flow. Review the requested scope and press Connect POSTLAIN.
-6. Review the risk warning and create it as a plugin.
-7. Inspect the discovered tools and install the plugin.
-8. Start a new conversation, select POSTLAIN Plugin with `@`, and test direct and indirect requests.
-
-## Initial test prompts
-
-- "Use POSTLAIN Plugin to show its implemented capabilities and limitations."
-- "Review this task with POSTLAIN Harness: objective ..., scope ..., exclusions ..., acceptance criteria ..., risk level ..."
-- "Create a seven-stage workflow plan for ..."
-- "Review this evidence against these acceptance criteria and flag missing or weak evidence."
-- "Apply the POSTLAIN design quality gate to this review record and identify release blockers."
+ChatGPT custom MCP setup is initiated on the web. Existing connections use the stable endpoint and do not need to be deleted for backward-compatible server updates. A client that caches changed tool schemas may still require its own refresh action.
 
 ## Verification
 
-Record:
-- whether the plugin is discovered;
-- tool names and schemas returned by the server;
-- tool selection for direct and indirect prompts;
-- arguments passed by ChatGPT;
-- result correctness and readability;
-- errors and retry behavior.
-
-A successful tool scan does not prove that every tool works. Test every tool and important edge case.
-
-## Current limitation
-
-The repository is not deployed. Do not attempt to connect it until a real HTTPS endpoint is available, the passwordless OAuth flow is deployed, and MCP Inspector checks pass.
+Record tool discovery, schemas, representative tool calls, scope enforcement, errors, and client refresh behavior. A successful tool scan does not prove every tool or edge case works.

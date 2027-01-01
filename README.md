@@ -1,12 +1,12 @@
 # POSTLAIN Plugin
 
-**A governed capability layer for ChatGPT, delivered through remote MCP.**
+**A governed, provider-neutral capability layer for AI clients, delivered through remote MCP.**
 
-POSTLAIN Plugin provides practical, owner-scoped tools for research, memory, workflow planning, evidence review, and durable agent/task bookkeeping. Its value is measured by reliable outcomes and verifiable evidence, not by a long list of promised capabilities.
+POSTLAIN Plugin is the canonical remote MCP gateway for ChatGPT, Gemini, Antigravity, Claude, and other compatible clients. It provides practical, owner-scoped tools for research, memory, workflow planning, evidence review, and durable agent/task bookkeeping. See [Universal AI Connector](docs/UNIVERSAL_AI_CONNECTOR.md) for provider setup and compatibility rules.
 
 ## Product boundaries
 
-- **POSTLAIN Plugin** is the ChatGPT-facing remote MCP service in this repository.
+- **POSTLAIN Plugin** is the canonical provider-neutral remote MCP gateway in this repository.
 - **POSTLAIN MCP** is the separate Gemini-facing system.
 - **POSTLAIN Office** owns cross-platform agent collaboration, remote agent authentication, dispatch, broker policy, and execution receipts. Those systems are outside this repository's scope.
 - Plugin must remain useful independently of Office.

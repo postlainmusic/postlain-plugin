@@ -26,7 +26,7 @@ function createOAuth(): TestOAuth {
       return {
         responseType: "code",
         clientId: "client-1",
-        redirectUri: "https://chatgpt.com/callback",
+        redirectUri: "https://claude.ai/callback",
         scope: ["mcp:read"],
         state: "client-state"
       } as AuthRequest;
@@ -34,8 +34,8 @@ function createOAuth(): TestOAuth {
     async describeConsent() {
       return {
         clientName: "ChatGPT",
-        clientDomain: "chatgpt.com",
-        redirectHost: "chatgpt.com",
+        clientDomain: "claude.ai",
+        redirectHost: "claude.ai",
         redirectIsLoopback: false,
         scope: ["mcp:read"]
       };
@@ -61,14 +61,14 @@ function createOAuth(): TestOAuth {
       pending.delete(handle);
       return {
         headers: new Headers({
-          location: "https://chatgpt.com/callback?error=access_denied",
+          location: "https://claude.ai/callback?error=access_denied",
           "set-cookie": "__Host-oauth-consent-test=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
         })
       };
     },
     async completeAuthorization(options: { scope: string[] }) {
       completedScope = options.scope;
-      return { redirectTo: "https://chatgpt.com/callback?code=ok&state=client-state" };
+      return { redirectTo: "https://claude.ai/callback?code=ok&state=client-state" };
     },
     getCompletedScope() {
       return completedScope;
@@ -118,7 +118,9 @@ test("authorization page uses Cloudflare one-time consent handle and partitioned
   assert.equal(res.status, 200);
   const html = await res.text();
   assert.match(html, /Connect POSTLAIN/);
-  assert.match(html, /chatgpt\.com/);
+  assert.match(html, /claude\.ai/);
+  assert.match(html, /Connect this AI app/);
+  assert.doesNotMatch(html, /ChatGPT client/);
   assert.ok(hidden(html, "handle"));
   assert.ok(hidden(html, "scope_payload"));
   assert.ok(hidden(html, "scope_sig"));
@@ -132,6 +134,8 @@ test("authorization page uses Cloudflare one-time consent handle and partitioned
     assert.match(cookie, /Partitioned/i);
   }
   assert.match(res.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
+  assert.match(res.headers.get("content-security-policy") ?? "", /form-action 'self'/);
+  assert.doesNotMatch(res.headers.get("content-security-policy") ?? "", /chatgpt|openai/i);
   assert.doesNotMatch(html, /type='password'|access_code|Password/);
 });
 
@@ -147,7 +151,7 @@ test("OAuth consent completes with browser-bound one-time handle and signed requ
     body: makeConsentForm(html)
   }), { OAUTH_PROVIDER: oauth });
   assert.equal(result.status, 302);
-  assert.equal(result.headers.get("location"), "https://chatgpt.com/callback?code=ok&state=client-state");
+  assert.equal(result.headers.get("location"), "https://claude.ai/callback?code=ok&state=client-state");
   assert.deepEqual(oauth.getCompletedScope(), ["mcp:read"]);
   assert.ok(result.headers.getSetCookie().some((cookie) => /Max-Age=0/i.test(cookie)));
 });
