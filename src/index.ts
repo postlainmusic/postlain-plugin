@@ -17,6 +17,7 @@ import { OwnerAuthorizationHandler } from "./auth/owner";
 import { D1WorkflowStore } from "./core/workflow-store";
 import { D1WorkflowExecutor } from "./core/workflow-executor";
 import { handleWorkflowApprovalRequest } from "./core/workflow-approval";
+import { callGitHub, callCloudflare, repoCommitBatch, ciRunsSummary, pagesDeployAudit, r2ManifestCheck, type PlatformEnv as PlatformAdminEnv } from "./core/platform-admin";
 
 import { planCodeChange, validatePatchBoundaries } from "./core/coding";
 import { buildDebugPlan } from "./core/debugging";
@@ -700,6 +701,34 @@ function createServer() {
     }
   );
 
+  // Platform tools migrated from the legacy Gemini MCP worker.
+  server.registerTool("gh_api", {
+    scopeChallenge: requireWriteScope, title: "GitHub API (POSTLAIN repositories)",
+    description: "Repository-scoped GitHub API. Mutations require confirm=true and server-side ALLOW_DESTRUCTIVE=true. Owner and repository allowlists are enforced.",
+    inputSchema: z.object({ method: z.enum(["GET","HEAD","POST","PUT","PATCH","DELETE"]).default("GET"), path: z.string().trim().min(1).max(2000), query: z.record(z.string(), z.unknown()).optional(), body: z.unknown().optional(), confirm: z.boolean().default(false) })
+  }, async (input) => { const result = await callGitHub(env as unknown as PlatformAdminEnv, input as Record<string, unknown>); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
+  server.registerTool("cf_api", {
+    scopeChallenge: requireWriteScope, title: "Cloudflare API (POSTLAIN account)",
+    description: "Account-scoped Cloudflare API. Mutations require confirm=true and server-side ALLOW_DESTRUCTIVE=true. Authorization headers cannot be overridden.",
+    inputSchema: z.object({ method: z.enum(["GET","HEAD","POST","PUT","PATCH","DELETE"]).default("GET"), path: z.string().trim().min(1).max(2000), query: z.record(z.string(), z.unknown()).optional(), body: z.unknown().optional(), confirm: z.boolean().default(false) })
+  }, async (input) => { const result = await callCloudflare(env as unknown as PlatformAdminEnv, input as Record<string, unknown>); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
+  server.registerTool("repo_commit_batch", {
+    scopeChallenge: requireWriteScope, title: "Commit Multiple Files to a POSTLAIN Repository",
+    description: "Atomic multi-file Git commit to main only. Requires expected_head_sha, idempotency_key, confirm=true, server-side mutation policy, and repository allowlisting.",
+    inputSchema: z.object({ repo: z.string().trim().min(1).max(100), branch: z.literal("main").default("main"), message: z.string().trim().min(1).max(500), expected_head_sha: z.string().regex(/^[a-f0-9]{40}$/i), idempotency_key: z.string().trim().min(8).max(160), confirm: z.literal(true), files: z.array(z.object({ path: z.string().trim().min(1).max(500), content: z.string().max(1000000), mode: z.enum(["100644","100755"]).default("100644") })).min(1).max(30) })
+  }, async (input) => { const result = await repoCommitBatch(env as unknown as PlatformAdminEnv, input as Record<string, unknown>); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
+  server.registerTool("ci_runs_summary", {
+    scopeChallenge: requireReadScope, title: "GitHub Actions Run Summary", description: "Read recent workflow runs for an allowlisted POSTLAIN repository.",
+    inputSchema: z.object({ repo: z.string().trim().min(1).max(100).default("postlain_official_website"), per_page: z.number().int().min(1).max(20).default(5) })
+  }, async (input) => { const result = await ciRunsSummary(env as unknown as PlatformAdminEnv, input); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
+  server.registerTool("pages_deploy_audit", {
+    scopeChallenge: requireReadScope, title: "Cloudflare Pages Deployment Audit", description: "Inspect a Pages project and latest deployment in the configured POSTLAIN account.",
+    inputSchema: z.object({ project: z.string().trim().min(1).max(200).default("postlain-official-website") })
+  }, async (input) => { const result = await pagesDeployAudit(env as unknown as PlatformAdminEnv, input); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
+  server.registerTool("r2_manifest_check", {
+    scopeChallenge: requireReadScope, title: "Cloudflare R2 Release Manifest Check", description: "Inspect R2 bucket metadata and release manifest coordinates. Does not claim to read object payload.",
+    inputSchema: z.object({ bucket: z.string().trim().min(1).max(100).default("postlain-official-downloads"), key: z.string().trim().min(1).max(1000).default("releases/latest.json") })
+  }, async (input) => { const result = await r2ManifestCheck(env as unknown as PlatformAdminEnv, input); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
   const authProps = getMcpAuthContext()?.props as { userId?: unknown; role?: unknown } | undefined;
   const ownerId = resolveMemoryOwnerId(authProps);
   if (ownerId) {
