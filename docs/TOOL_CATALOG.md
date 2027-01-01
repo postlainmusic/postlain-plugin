@@ -79,3 +79,10 @@ Planned tools are not exposed until their backing systems and authorization are 
 ## Tool evolution
 
 Keep tool names and schemas backward-compatible where possible. If a breaking change is unavoidable, version the tool or provide a migration window and update the ChatGPT evaluation set.
+
+
+### `postlain_agent_orchestration_plan`
+- Purpose: create deterministic dependency waves for bounded agent tasks and detect missing dependencies, duplicate task IDs, and overlapping write ownership.
+- Access: authenticated OAuth client, stateless, read-only.
+- Side effects: none.
+- Important: a dispatchable plan is not authorization or execution. This tool does not contact agents, persist task state, or dispatch work. Live dispatch is not operational until agent identity, scoped permissions, durable run state, idempotency, audit receipts, and recovery controls are implemented.
