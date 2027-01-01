@@ -135,7 +135,7 @@ test("OAuth consent completes using the provider transaction and browser-bound c
   assert.deepEqual(oauth.getCompletedScope(), ["mcp:read"]);
 });
 
-test("consent rejects missing or already-consumed server-side state", async () => {
+test("consent rejects missing or already-consumed provider-bound state", async () => {
   const oauth = createOAuth();
   const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), env(oauth));
   const html = await start.text();
@@ -149,7 +149,7 @@ test("consent rejects missing or already-consumed server-side state", async () =
   assert.equal(first.status, 302);
   assert.equal(second.status, 400);
   const diagnostic = await second.text();
-  assert.match(diagnostic, /authorization request could not be completed safely/i);
+  assert.match(diagnostic, /browser-bound consent check rejected this request/i);
   assert.doesNotMatch(diagnostic, /browser-bound/);
 });
 
