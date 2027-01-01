@@ -3,7 +3,7 @@ import {
   type OAuthHelpers
 } from "@cloudflare/workers-oauth-provider";
 
-type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers; OAUTH_KV?: KVNamespace };
+type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers };
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -25,8 +25,6 @@ function page(title: string, body: string, status = 200, extra?: HeadersInit): R
   );
 }
 
-const CONSENT_SCOPE_PREFIX = "consent-scope:";
-const CONSENT_SCOPE_TTL_SECONDS = 600;
 
 async function begin(request: Request, env: AuthEnv): Promise<Response> {
   try {
@@ -36,12 +34,6 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     const oauthRequest = await oauth.parseAuthRequest(request);
     const details = await oauth.describeConsent(oauthRequest);
     const consent = await oauth.beginConsent(oauthRequest);
-
-    const scopePayload = JSON.stringify({ scopes: [...new Set(details.scope)] });
-    if (!env.OAUTH_KV) return page("Authorization unavailable", "<p>Consent storage is not ready.</p>", 503);
-    await env.OAUTH_KV.put(CONSENT_SCOPE_PREFIX + consent.handle, scopePayload, {
-      expirationTtl: CONSENT_SCOPE_TTL_SECONDS
-    });
 
     const scopeInputs = details.scope
       .map((scope) => "<input type='hidden' name='scope' value='" + escapeHtml(scope) + "'>")
@@ -90,56 +82,6 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     return page("Invalid authorization", "<p>The consent form is incomplete. Return to ChatGPT and start again.</p>", 400);
   }
 
-  if (!env.OAUTH_KV) {
-    return page("Authorization unavailable", "<p>Consent storage is not ready.</p>", 503);
-  }
-  const scopeKey = CONSENT_SCOPE_PREFIX + handle;
-  const storedScopePayload = await env.OAUTH_KV.get(scopeKey);
-  if (!storedScopePayload) {
-    // This branch runs before Cloudflare's browser-bound consent-cookie validation.
-    // Expose only non-secret request metadata so the owner can identify the failing layer.
-    const diagnosticId = crypto.randomUUID();
-    const cookiePresent = request.headers.has("cookie");
-    const origin = request.headers.get("origin");
-    const fetchSite = request.headers.get("sec-fetch-site");
-    const userAgent = request.headers.get("user-agent") ?? "";
-    const diagnostic = {
-      code: "CONSENT_SCOPE_KV_MISS",
-      id: diagnosticId,
-      method: request.method,
-      path: new URL(request.url).pathname,
-      cookie_present: cookiePresent,
-      origin_host: origin ? (() => { try { return new URL(origin).host; } catch { return "invalid"; } })() : "absent",
-      sec_fetch_site: fetchSite ?? "absent",
-      user_agent_family: /ChatGPT/i.test(userAgent) ? "ChatGPT" : /Chrome/i.test(userAgent) ? "Chrome" : /Safari/i.test(userAgent) ? "Safari" : "other"
-    };
-    console.warn("POSTLAIN OAuth consent diagnostic", diagnostic);
-    const details = Object.entries(diagnostic)
-      .map(([key, value]) => "<li><strong>" + escapeHtml(key) + ":</strong> <code>" + escapeHtml(String(value)) + "</code></li>")
-      .join("");
-    return page(
-      "Invalid authorization",
-      "<p><strong>Debug code: CONSENT_SCOPE_KV_MISS</strong></p>" +
-      "<p>The POST reached POSTLAIN, but the server could not find the one-time consent scope record in Cloudflare KV. The Cloudflare browser-cookie check has not run yet. This is not a cookie rejection.</p>" +
-      "<p>Likely causes: the record expired/was consumed, the form handle differs from the stored handle, or the KV write has not propagated to the location handling this POST.</p>" +
-      "<p>Diagnostic details:</p><ul>" + details + "</ul>" +
-      "<p>Share this screen with POSTLAIN support. Do not share browser cookies or authorization URLs.</p>",
-      400
-    );
-  }
-  let requestedScopes: Set<string>;
-  try {
-    const parsed = JSON.parse(storedScopePayload) as { scopes?: unknown };
-    if (!Array.isArray(parsed.scopes) || parsed.scopes.length > 100 ||
-        !parsed.scopes.every((scope) => typeof scope === "string" && scope.length > 0 && scope.length <= 200)) {
-      throw new Error("Invalid stored scopes");
-    }
-    requestedScopes = new Set(parsed.scopes);
-  } catch {
-    await env.OAUTH_KV.delete(scopeKey);
-    return page("Invalid authorization", "<p>The consent scope record is invalid. Return to ChatGPT and start again.</p>", 400);
-  }
-  await env.OAUTH_KV.delete(scopeKey);
 
   try {
     if (decision === "deny") {
@@ -149,13 +91,7 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
       return new Response(null, { status: 302, headers });
     }
 
-    const approvedScopes = [...new Set(form.getAll("scope").map(String))]
-      .filter((scope) => requestedScopes.has(scope));
-    if (approvedScopes.length === 0) {
-      return page("Invalid authorization", "<p>No requested access was approved. Return to ChatGPT and start again.</p>", 400);
-    }
-
-    const approved = await oauth.approveConsent(request, handle, { scope: approvedScopes });
+    const approved = await oauth.approveConsent(request, handle);
     const completed = await oauth.completeAuthorization({
       metadata: { label: "POSTLAIN Owner" },
       props: { userId: "postlain-owner", role: "owner" },
