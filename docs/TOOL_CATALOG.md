@@ -69,7 +69,7 @@ Memory tools are registered only when the request carries server-issued owner OA
 ## Production verification
 
 - D1 `postlain-plugin` is bound to the deployed Worker as `MEMORY_DB`.
-- All four migration files are applied, including the migration from legacy `user` scope to the current `owner` scope vocabulary.
+- All nine migration files are applied, including the migration from legacy `user` scope to the current `owner` scope vocabulary.
 - Authenticated production E2E verifies DCR, browser-bound one-time OAuth consent with PKCE, token exchange, MCP initialization, tools/list, all five foundation tool calls, and Memory remember → recall → forget.
 - After the E2E test, the memory table has no remaining test row and the content-free audit event remains.
 
