@@ -26,7 +26,7 @@ type Env = {
 const RiskLevel = z.enum(["low", "medium", "high", "critical"]);
 
 type ScopeChallengeContext = { authInfo?: { scopes: string[] } };
-function requireScopeSet(requiredScopes: string[], errorDescription: string) {
+function requireScopeSet(requiredScopes: readonly [string, ...string[]], errorDescription: string) {
   return ({ authInfo }: ScopeChallengeContext) =>
     requiredScopes.every((scope) => authInfo?.scopes.includes(scope))
       ? undefined
