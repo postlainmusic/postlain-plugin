@@ -35,9 +35,6 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     const details = await oauth.describeConsent(oauthRequest);
     const consent = await oauth.beginConsent(oauthRequest);
 
-    const scopeInputs = details.scope
-      .map((scope) => "<input type='hidden' name='scope' value='" + escapeHtml(scope) + "'>")
-      .join("");
     const scopeList = details.scope.length
       ? "<ul>" + details.scope.map((scope) => "<li>" + escapeHtml(scope) + "</li>").join("") + "</ul>"
       : "<p>Basic access to POSTLAIN Plugin.</p>";
@@ -49,13 +46,19 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       (details.redirectIsLoopback ? "<p><strong>This sends access to an app on your device. Continue only if you started this connection.</strong></p>" : "") +
       "<p>Requested access:</p>" + scopeList +
       "<form method='post' action='/authorize'>" +
-      scopeInputs +
       "<input type='hidden' name='handle' value='" + escapeHtml(consent.handle) + "'>" +
       "<button type='submit' name='decision' value='approve'>Connect POSTLAIN</button>" +
       "<button class='secondary' type='submit' name='decision' value='deny'>Cancel</button></form>" +
       "<small>This approval is tied to this browser and can only be used once.</small>";
 
     const headers = new Headers(consent.headers);
+    // ChatGPT may host the consent screen in a cross-site embedded browser context.
+    // Lax cookies are withheld on that context's POST. Keep the provider's random,
+    // HttpOnly, __Host- browser binding, but make it a partitioned third-party cookie.
+    const consentCookie = headers.get("set-cookie");
+    if (consentCookie) {
+      headers.set("set-cookie", consentCookie.replace(/;\\s*SameSite=Lax\\b/i, "; SameSite=None; Partitioned"));
+    }
     return page("Connect POSTLAIN Plugin", body, 200, headers);
   } catch (error) {
     const redirectTo = (error as { redirectTo?: string }).redirectTo;
@@ -104,10 +107,17 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     headers.set("Cache-Control", "no-store");
     return new Response(null, { status: 302, headers });
   } catch (error) {
-    console.error("POSTLAIN OAuth consent completion failed", error);
+    const reason = error instanceof Error ? error.message : "Unknown consent validation error";
+    console.warn("POSTLAIN OAuth consent rejected", {
+      code: "OAUTH_CONSENT_REJECTED",
+      reason,
+      cookie_present: request.headers.has("cookie"),
+      origin_state: request.headers.get("origin") === null ? "absent" : request.headers.get("origin") === "null" ? "opaque" : "present",
+      sec_fetch_site: request.headers.get("sec-fetch-site") ?? "absent"
+    });
     return page(
       "Authorization could not be completed",
-      "<p>The authorization request could not be completed safely. Return to ChatGPT and start a new connection.</p>",
+      "<p>The browser-bound consent check rejected this request.</p><p><strong>Reason:</strong> " + escapeHtml(reason) + "</p><p>Return to ChatGPT and start a new connection.</p>",
       400,
     );
   }
