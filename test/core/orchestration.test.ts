@@ -48,3 +48,28 @@ test("detectAgentDeadlock detects cycles and accepts acyclic wait graphs", () =>
   assert.equal(cyclic.hasDeadlock, true);
   assert.equal(cyclic.cycles.length, 1);
 });
+
+test("planDelegation fails closed for missing dependencies and duplicate task ids", () => {
+  const missing = planDelegation([
+    { id: "task-a", role: "researcher", ownedPaths: ["docs/a.md"], dependencies: ["not-registered"] }
+  ]);
+  assert.equal(missing.dispatchable, false);
+  assert.deepEqual(missing.blockedTaskIds, ["task-a"]);
+  assert.deepEqual(missing.missingDependencies, [{ taskId: "task-a", dependencyId: "not-registered" }]);
+
+  const duplicate = planDelegation([
+    { id: "same", role: "builder", ownedPaths: ["src/a.ts"], dependencies: [] },
+    { id: "same", role: "reviewer", ownedPaths: ["test/a.test.ts"], dependencies: [] }
+  ]);
+  assert.equal(duplicate.dispatchable, false);
+  assert.deepEqual(duplicate.duplicateTaskIds, ["same"]);
+});
+
+test("planDelegation never marks overlapping write ownership as dispatchable", () => {
+  const plan = planDelegation([
+    { id: "builder", role: "builder", ownedPaths: ["src"], dependencies: [] },
+    { id: "reviewer", role: "reviewer", ownedPaths: ["src/core"], dependencies: [] }
+  ]);
+  assert.equal(plan.dispatchable, false);
+  assert.ok(plan.conflicts.length > 0);
+});
