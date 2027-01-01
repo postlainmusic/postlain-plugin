@@ -147,8 +147,8 @@ High/critical workflow creation returns a private, one-time approval URL. The ap
 
 
 ### Plugin-native workflow execution
-- `postlain_workflow_execute` executes only allowlisted internal actions stored in an approved workflow: agent registration/status changes and task enqueue/cancel.
-- Each action has an owner-scoped record, lease, bounded retries, idempotent underlying store operation, result receipt, and audit event.
+- `postlain_workflow_execute` executes allowlisted internal agent/task actions, token-authorized GitHub/Cloudflare read actions, and idempotent GitHub multi-file commits.
+- GitHub commits are high-risk and require the one-time browser approval link; expected HEAD and idempotency keys prevent stale or duplicate commits.
+- Each action has an owner-scoped record, lease, bounded retries, durable result receipt, and audit event.
 - Workflow completion requires a persisted receipt for each acceptance criterion.
-- High/critical actions require the one-time browser approval link before execution.
-- These actions mutate Plugin-owned D1 state only. They do not contact remote agents, dispatch tasks, or execute arbitrary external tools.
+- Arbitrary non-idempotent external writes and remote-agent dispatch are not performed by this executor.

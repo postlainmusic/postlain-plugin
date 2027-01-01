@@ -10,7 +10,7 @@ Build POSTLAIN Plugin as a dependable ChatGPT-facing capability layer with real 
 - Branch: `main` only. No feature branches.
 - Runtime: Cloudflare Worker with OAuth-protected MCP Streamable HTTP.
 - Storage: dedicated Cloudflare D1 and OAuth KV resources.
-- The legacy `postlain-mcp` Worker is being consolidated into this gateway. Its custom domain remains on the old Worker until platform credentials are provisioned and Gemini mobile passes end-to-end verification.
+- The legacy `postlain-mcp` Worker has been consolidated into this gateway. `mcp.postlain.com` routes to `postlain-plugin`; the old Worker remains deployed only as a rollback source until real provider-client verification is recorded.
 - POSTLAIN Office is a separate project. Cross-platform agent authentication, scheduler, broker, dispatch, and receipts are excluded from Plugin implementation.
 - No unrelated repository or production resource changes.
 
@@ -96,11 +96,11 @@ A target distribution or aggregation helper is not a benchmark run. A valid rele
 
 ## Remaining release blockers
 
-1. Independent source retrieval and full-text claim-to-source verification.
-2. A real Plugin-owned external execution adapter with least privilege, approval binding, idempotency, audit, and recovery. Do not reuse or duplicate Office's cross-agent execution broker.
+1. Semantic claim-entailment verification and publisher authentication beyond exact quote traceability.
+2. Broader external write adapters beyond the idempotent GitHub multi-file commit adapter; keep exact-parameter approval, idempotency, audit, receipts, and recovery. Do not reuse or duplicate Office's cross-agent execution broker.
 3. More adversarial security and reliability coverage, including owner isolation and concurrency against production D1.
-4. Actual ChatGPT client connection verification beyond backend OAuth/MCP E2E.
-5. Reproducible 700-task benchmark and independent review.
+4. Actual ChatGPT, Gemini, Claude, and Antigravity client connection verification beyond backend OAuth/MCP E2E.
+5. The frozen 700-task dataset, real model/provider runs, raw artifacts, and independent grading.
 
 ## Completion policy
 
@@ -120,4 +120,4 @@ High/critical workflows now issue a one-time, expiring approval link bound to th
 
 
 ## Plugin-native action execution
-The Plugin now executes an explicit allowlist of internal workflow actions (agent register/status, task enqueue/cancel) after workflow approval. Action records are owner-scoped and leased, retries are bounded, underlying operations are idempotent, and results are persisted as receipts with audit events. Completion requires receipt evidence for every acceptance criterion. This is Plugin-owned D1 execution only; remote agent dispatch and arbitrary external tool execution remain out of scope.
+The Plugin executes internal agent/task actions, token-authorized GitHub/Cloudflare read actions, and idempotent GitHub multi-file commits in approved workflows. GitHub commits are high-risk and require one-time owner approval, expected HEAD, and a stable idempotency key. Action records are owner-scoped and leased, retries are bounded, and results are persisted as receipts with audit events. Arbitrary non-idempotent external writes and remote-agent dispatch remain out of scope.

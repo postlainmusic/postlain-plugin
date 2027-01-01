@@ -79,7 +79,7 @@ function createServer() {
       const result = {
         product: "POSTLAIN Plugin",
         version: "0.1.0",
-        status: "foundation",
+        status: "pre-release",
         connector: {
           endpoint: (env as unknown as Env).MCP_RESOURCE,
           transport: "MCP Streamable HTTP",
@@ -104,6 +104,7 @@ function createServer() {
           "Research brief review for supplied sources, freshness metadata, and citation integrity",
           "Deterministic quote traceability checks against caller-supplied retrieved source text",
           "Live web search through Firecrawl plus scholarly/reference discovery through Crossref and Wikipedia",
+          "Independent HTTPS source retrieval through Firecrawl with bounded full-text excerpts, canonical provenance, and SHA-256 content hashes",
           "Reproducible 700-task benchmark evaluation runner with frozen-dataset hash, category, evidence, and independent-evaluator attestation metadata gates",
           "Owner-scoped persistent memory MCP tools backed by the production D1 repository",
           "Deterministic agent task decomposition, dependency waves, and write-ownership conflict checks",
@@ -119,18 +120,20 @@ function createServer() {
           "Human-gated improvement proposal drafting without autonomous code changes",
           "Persistent owner-scoped workflow state, idempotent lifecycle transitions, and evidence coverage checks",
           "One-time browser-bound human approval links for high/critical workflows",
+          "Approved workflow execution for internal agent/task actions, token-authorized GitHub/Cloudflare reads, and idempotent GitHub multi-file commits with durable receipts",
           "Full token-authorized GitHub and Cloudflare APIs, multi-owner and multi-branch batch commits, CI run summaries, Pages deployment audits, and R2 metadata checks"
         ],
         not_operational_yet: [
           "Semantic claim entailment verification and publisher authentication",
-          "External tool execution",
+          "General arbitrary external write orchestration beyond the idempotent GitHub commit adapter",
           "Live agent-to-agent dispatch and remote execution",
-          "POSTLAIN Office integration"
+          "POSTLAIN Office integration",
+          "Actual provider-client compatibility verification and the complete independently graded 700-task benchmark"
         ],
         security_posture:
           "Memory operations derive the owner identity from the verified OAuth authorization props. The owner id is never accepted from tool input. Memory rows are owner-scoped; restricted memories are excluded from recall unless explicitly requested.",
         principle:
-          "A plan or Harness review is not authorization to execute. Research review validates supplied metadata and citation structure. Quote traceability can match supplied quotations against supplied source text, but does not establish semantic entailment or authenticate publishers."
+          "A plan or Harness review is not authorization to execute. Research search and source fetch retrieve provider-backed content with provenance. Quote traceability can match supplied quotations against retrieved source text, but does not establish semantic entailment or authenticate publishers. Workflow execution supports internal actions, read-only GitHub/Cloudflare API actions, and idempotent GitHub commits; arbitrary external writes and remote-agent dispatch remain unavailable."
       };
       return {
         content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],

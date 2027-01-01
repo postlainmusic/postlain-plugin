@@ -134,4 +134,4 @@ A release is not complete because it compiles or appears in ChatGPT. It must pas
 
 ## Current implementation boundary
 
-The current repository has a stateless MCP foundation, Harness review, workflow planning, evidence coverage review, a design quality review gate, and an initial single-owner OAuth authorization flow. The authorization flow still requires CI and protocol verification. It does not yet have durable memory, persistent workflows, research-provider access, agent orchestration, or production deployment.
+The current repository has a production MCP gateway with OAuth 2.1/PKCE, D1-backed owner memory and workflows, one-time browser approval, agent/task registry and queue, live Firecrawl/Crossref/Wikipedia research, independent HTTPS source retrieval, and token-backed GitHub/Cloudflare integrations. Approved workflow execution supports internal agent/task actions, GitHub/Cloudflare read APIs, and idempotent GitHub multi-file commits. Remaining gaps include semantic claim entailment, broader safe external write adapters, live remote-agent dispatch, provider-specific client verification, and the full independently graded 700-task benchmark.

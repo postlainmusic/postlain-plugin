@@ -238,6 +238,7 @@ const expected = [
   "postlain_problem_solve",
   "postlain_reliability_review",
   "postlain_repo_dependency_review",
+  "postlain_research_fetch",
   "postlain_research_quote_trace",
   "postlain_research_review",
   "postlain_research_search",
@@ -773,6 +774,54 @@ assert.ok(firecrawl.results.every((item) =>
   Number.isFinite(item.source?.retrievedAt) &&
   /^[a-f0-9]{64}$/.test(item.source?.contentHash || "")
 ), "research_search returned a Firecrawl source record without canonical provenance metadata");
+
+const fetchedSources = await rpc("tools/call", {
+  name: "postlain_research_fetch",
+  arguments: { urls: ["https://www.iana.org/domains/reserved"] }
+}, 41);
+assert.notEqual(fetchedSources.isError, true, "research_fetch returned isError");
+const fetchedPayload = JSON.parse(fetchedSources.content.find((item) => item.type === "text")?.text || "{}");
+assert.equal(fetchedPayload.failures, 0, "research_fetch did not retrieve the stable IANA source");
+assert.equal(fetchedPayload.fetched?.[0]?.status, "fetched");
+assert.ok(fetchedPayload.fetched[0].content?.length > 100, "research_fetch returned no useful source text");
+assert.ok(/^[a-f0-9]{64}$/.test(fetchedPayload.fetched[0].source?.contentHash || ""), "research_fetch omitted the source content hash");
+
+const externalWorkflowCreated = await rpc("tools/call", {
+  name: "postlain_workflow_create",
+  arguments: {
+    objective: "Verify approved external GitHub read execution.",
+    deliverable: "A durable workflow receipt for a token-authorized GitHub API read.",
+    constraints: ["Read-only GitHub API operation."],
+    acceptanceCriteria: ["GitHub repository metadata retrieved"],
+    actions: [{ type: "github.api", criterion: "GitHub repository metadata retrieved", method: "GET", path: "/repos/postlainmusic/postlain-plugin" }],
+    riskLevel: "low",
+    idempotencyKey: "production-e2e-external-github-read-v1"
+  }
+}, 90);
+assert.notEqual(externalWorkflowCreated.isError, true, "external workflow creation failed");
+const externalWorkflowPayload = JSON.parse(externalWorkflowCreated.content.find((item) => item.type === "text")?.text || "{}");
+const externalWorkflowId = externalWorkflowPayload.workflow?.workflow?.id;
+assert.ok(externalWorkflowId, "external workflow id missing");
+const externalApproved = await rpc("tools/call", {
+  name: "postlain_workflow_transition",
+  arguments: {
+    workflowId: externalWorkflowId,
+    expectedVersion: externalWorkflowPayload.workflow.workflow.version,
+    targetStatus: "approved",
+    reason: "Approve the bounded read-only GitHub metadata request.",
+    idempotencyKey: "production-e2e-external-github-approve-v1"
+  }
+}, 91);
+assert.notEqual(externalApproved.isError, true, "external workflow approval transition failed");
+const externalExecuted = await rpc("tools/call", {
+  name: "postlain_workflow_execute",
+  arguments: { workflowId: externalWorkflowId }
+}, 92);
+assert.notEqual(externalExecuted.isError, true, "external GitHub workflow execution failed");
+const externalExecutedPayload = JSON.parse(externalExecuted.content.find((item) => item.type === "text")?.text || "{}");
+assert.equal(externalExecutedPayload.externalActionExecuted, true, "external action execution was not reported");
+assert.equal(externalExecutedPayload.receipts?.[0]?.result?.ok, true, "GitHub API read did not succeed");
+assert.equal(externalExecutedPayload.receipts?.[0]?.result?.status, 200, "GitHub API read did not return HTTP 200");
 
 const memoryKey = "production-e2e-" + randomBytes(8).toString("hex");
 let memoryId;
