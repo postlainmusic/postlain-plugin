@@ -1,0 +1,22 @@
+[
+  {
+    "name": "needs-triage",
+    "color": "ededed",
+    "description": "Maintainer evaluation required"
+  },
+  {
+    "name": "needs-info",
+    "color": "fbca04",
+    "description": "Waiting for actionable information from the reporter"
+  },
+  {
+    "name": "ready-for-agent",
+    "color": "0e8a16",
+    "description": "Verified and ready for an AI agent"
+  },
+  {
+    "name": "ready-for-human",
+    "color": "1d76db",
+    "description": "Requires human implementation or judgment"
+  }
+]
