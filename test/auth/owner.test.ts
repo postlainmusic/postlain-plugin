@@ -109,9 +109,15 @@ test("authorization renders requested scopes and forwards the provider browser c
   assert.match(html, /Connect POSTLAIN/);
   assert.match(html, /chatgpt\.com/);
   assert.ok(hidden(html, "handle"));
-  assert.match(html, /name='scope' value='mcp:read'/);
+  assert.match(html, /mcp:read/);
+  assert.doesNotMatch(html, /name='scope'/);
   assert.doesNotMatch(html, /scope_payload|scope_sig/);
-  assert.ok(res.headers.getSetCookie().some((cookie) => /__Host-oauth-consent-test=/.test(cookie)));
+  const consentCookie = res.headers.getSetCookie().find((cookie) => /__Host-oauth-consent-test=/.test(cookie));
+  assert.ok(consentCookie);
+  assert.match(consentCookie, /SameSite=None/i);
+  assert.match(consentCookie, /Partitioned/i);
+  assert.match(consentCookie, /HttpOnly/i);
+  assert.match(consentCookie, /Secure/i);
   assert.ok(!res.headers.getSetCookie().some((cookie) => /POSTLAIN_SCOPE/.test(cookie)));
 });
 
