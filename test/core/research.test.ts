@@ -135,3 +135,14 @@ test("reviewResearchBrief rejects future-dated and malformed source metadata", (
 test("isSourceFresh treats materially future-dated publication metadata as invalid", () => {
   assert.equal(isSourceFresh(makeSource({ publishedAt: NOW + DAY_MS }), NOW), false);
 });
+
+
+test("normalizeSourceUrl preserves case-sensitive paths while removing fragments and trailing slashes", () => {
+  const { unique, duplicateUrls } = deduplicateSources([
+    makeSource({ id: "upper", url: "https://example.com/Guide/" }),
+    makeSource({ id: "same", url: "https://EXAMPLE.com/Guide#intro" }),
+    makeSource({ id: "lower", url: "https://example.com/guide" })
+  ]);
+  assert.equal(unique.length, 2);
+  assert.equal(duplicateUrls.length, 1);
+});

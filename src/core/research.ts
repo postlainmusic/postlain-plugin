@@ -69,7 +69,15 @@ const BASE_CREDIBILITY: Record<ResearchSourceType, number> = {
 };
 
 export function normalizeSourceUrl(url: string): string {
-  return url.trim().replace(/#.*$/, "").replace(/\/+$/, "").toLowerCase();
+  try {
+    const parsed = new URL(url.trim());
+    parsed.hash = "";
+    // URL normalizes scheme and hostname while preserving case-sensitive path segments.
+    if (parsed.pathname.length > 1) parsed.pathname = parsed.pathname.replace(/\\/+$/, "");
+    return parsed.toString().replace(/\\/$/, "");
+  } catch {
+    return url.trim().replace(/#.*$/, "").replace(/\\/+$/, "");
+  }
 }
 
 export function isSourceFresh(
