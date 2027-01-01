@@ -5,9 +5,6 @@ export type PlatformEnv = {
   CLOUDFLARE_API_TOKEN?: string;
   GITHUB_OWNER?: string;
   CF_ACCOUNT_ID?: string;
-  ALLOWED_REPOS?: string;
-  ALLOW_DESTRUCTIVE?: string;
-  REQUIRE_DESTRUCTIVE_CONFIRM?: string;
   OAUTH_KV?: KVNamespace;
 };
 
