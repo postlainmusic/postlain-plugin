@@ -4,7 +4,7 @@
 
 POSTLAIN Plugin is the canonical remote MCP gateway for supported AI clients. Use the same stable endpoint:
 
-`https://postlain-plugin.postlain-music.workers.dev/mcp`
+`https://mcp.postlain.com/mcp`
 
 Authentication uses OAuth 2.1 with PKCE. The server enables OAuth Client ID Metadata Documents (CIMD) and retains Dynamic Client Registration (DCR) as a compatibility fallback. MCP's 2026-07-28 specification prefers CIMD and deprecates DCR for new implementations. Each provider registers as its own OAuth client and receives its own authorization grant and tokens. The server maps approved grants to the personal POSTLAIN owner identity. Do not distribute a shared permanent bearer token or put the owner bootstrap secret in provider configuration.
 
@@ -37,7 +37,7 @@ Configure the remote HTTPS MCP endpoint through Antigravity's MCP server setting
 {
   "mcpServers": {
     "postlain": {
-      "serverUrl": "https://postlain-plugin.postlain-music.workers.dev/mcp"
+      "serverUrl": "https://mcp.postlain.com/mcp"
     }
   }
 }
@@ -60,7 +60,7 @@ Use the OAuth flow presented by the client. If the installed Antigravity version
 - Clients normally discover tools with `tools/list`. Clients that cache tool definitions may need their own refresh/reconnect action after a tool-schema change. Do not claim instant refresh on every client.
 - The current gateway exposes a static tool registry and does not advertise `listChanged` or implement the 2026-07-28 `subscriptions/listen` notification stream. Do not claim live tool-list push updates yet. For compatible deployments, keep the endpoint and existing tool contracts stable; clients that cache changed schemas may need their own refresh/reconnect action. Implement notifications only after the server supports the negotiated subscription flow.
 - Maintain provider compatibility tests for OAuth discovery, PKCE, callback redirect, token exchange, MCP initialize, tools/list, and a representative tool call.
-- The target canonical domain is `https://mcp.postlain.com/mcp`. It currently belongs to the legacy Worker, so do not switch metadata or DNS until the new Worker has the required platform secrets and Gemini mobile has passed verification.\n- Keep `postlain-mcp` online until Gemini mobile verification is recorded against the new gateway. Retiring it is a separate release action, not an automatic side effect of deploying this repository.
+- The canonical domain `https://mcp.postlain.com/mcp` is routed to the consolidated `postlain-plugin` Worker. All new provider connections and OAuth discovery must use this URL. Keep the legacy `postlain-mcp` Worker deployed as a rollback source until real provider-client verification is recorded; it no longer owns the canonical hostname.
 
 ## Protocol compatibility
 

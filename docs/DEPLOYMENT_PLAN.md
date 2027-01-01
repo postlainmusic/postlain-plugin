@@ -5,8 +5,8 @@ Status: Production Memory is deployed and verified. The production Worker has th
 ## Production target
 
 - Worker: `postlain-plugin`
-- MCP endpoint: `https://postlain-plugin.postlain-music.workers.dev/mcp`
-- Health endpoint: `https://postlain-plugin.postlain-music.workers.dev/health`
+- MCP endpoint: `https://mcp.postlain.com/mcp`
+- Health endpoint: `https://mcp.postlain.com/health`
 - Transport: MCP Streamable HTTP at `/mcp`.
 - Repository: `postlainmusic/postlain-plugin`, `main` only.
 

@@ -95,32 +95,18 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: "5da953b3d1c0e1c733cf2285f8e7ab39"
         run: npm run deploy -- --force
-      - name: Enable endpoint and smoke test
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: "5da953b3d1c0e1c733cf2285f8e7ab39"
+      - name: Canonical-domain health and protocol smoke test
         run: |
           set -eu
-          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/postlain-plugin/subdomain"
-          BASE="https://postlain-plugin.postlain-music.workers.dev"
-          disable_endpoint() {
-            curl --silent --show-error --request POST "$API" \
-              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              --header "Content-Type: application/json" \
-              --data '{"enabled":false,"previews_enabled":false}' || true
-          }
-          curl --fail-with-body --silent --show-error --request POST "$API" \
-            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            --header "Content-Type: application/json" \
-            --data '{"enabled":true,"previews_enabled":false}'
+          BASE="https://mcp.postlain.com"
           AUTH_STATUS=""
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
             AUTH_STATUS=$(curl --silent --show-error --dump-header /tmp/postlain-authorize-headers --output /tmp/postlain-authorize-response --write-out '%{http_code}' "$BASE/authorize")
             if [ "$AUTH_STATUS" = "400" ]; then
               break
             fi
-            if [ "$attempt" -lt 10 ] && [ "$AUTH_STATUS" = "404" ]; then
-              echo "Attempt $attempt/10 got 404 for /authorize; waiting 2s for propagation..."
+            if [ "$attempt" -lt 10 ] && { [ "$AUTH_STATUS" = "404" ] || [ "$AUTH_STATUS" = "530" ]; }; then
+              echo "Attempt $attempt/10 got $AUTH_STATUS for /authorize; waiting for custom-domain propagation..."
               sleep 2
             else
               break
@@ -132,13 +118,11 @@ jobs:
             cat /tmp/postlain-authorize-headers || true
             cat /tmp/postlain-authorize-response || true
             echo "::endgroup::"
-            disable_endpoint
-            echo "::error::Expected incomplete /authorize request to return 400, got $AUTH_STATUS; public hostname disabled."
+            echo "::error::Expected incomplete /authorize request to return 400 on the canonical domain, got $AUTH_STATUS."
             exit 1
           fi
           grep -qi '^content-type: text/html' /tmp/postlain-authorize-headers || {
-            disable_endpoint
-            echo "::error::Authorization route did not return HTML; public hostname disabled."
+            echo "::error::Authorization route did not return HTML on the canonical domain."
             exit 1
           }
           MCP_STATUS=$(curl --silent --show-error --output /tmp/postlain-mcp-response --write-out '%{http_code}' \
@@ -149,16 +133,11 @@ jobs:
           if [ "$MCP_STATUS" != "401" ]; then
             echo "::group::MCP diagnostic response"
             echo "HTTP status: $MCP_STATUS"
-            curl --silent --show-error --dump-header - --output /dev/null --request POST "$BASE/mcp" \
-              --header 'content-type: application/json' \
-              --header 'accept: application/json, text/event-stream' \
-              --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"postlain-ci-diagnostic","version":"0.0.1"}}}'
             cat /tmp/postlain-mcp-response
             echo "::endgroup::"
-            disable_endpoint
-            echo "::error::Expected unauthenticated MCP request to be rejected with 401, got $MCP_STATUS; public hostname disabled."
+            echo "::error::Expected unauthenticated MCP request to be rejected with 401 on the canonical domain, got $MCP_STATUS."
             exit 1
           fi
-          echo "Health, authorization route, and unauthenticated MCP rejection passed."
+          echo "Canonical domain authorization route and unauthenticated MCP rejection passed."
       - name: Full OAuth and authenticated MCP protocol test
         run: node scripts/oauth-mcp-e2e.mjs

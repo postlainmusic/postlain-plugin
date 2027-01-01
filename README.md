@@ -58,7 +58,7 @@ The queue does not dispatch or execute tasks. Cross-platform agent authenticatio
 ## Production runtime
 
 - Worker: `postlain-plugin`
-- MCP endpoint: `https://postlain-plugin.postlain-music.workers.dev/mcp`
+- MCP endpoint: `https://mcp.postlain.com/mcp`
 - Transport: MCP Streamable HTTP.
 - Authentication: OAuth 2.1 with PKCE, independent provider client registrations/grants, and server-issued personal owner props. All tools require `mcp:read`; state-changing tools additionally require `mcp:write` through per-tool OAuth scope challenges.
 - Storage: dedicated D1 database for Plugin memory, agent/task records, and audit events; dedicated KV namespace for OAuth state.

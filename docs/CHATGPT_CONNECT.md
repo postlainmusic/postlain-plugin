@@ -3,7 +3,7 @@
 POSTLAIN Plugin is a shared remote MCP gateway. For the full provider matrix and migration policy, see [Universal AI Connector](UNIVERSAL_AI_CONNECTOR.md).
 
 1. Open ChatGPT on the web and open the custom MCP app/plugin setup.
-2. Add `https://postlain-plugin.postlain-music.workers.dev/mcp` as the remote MCP endpoint.
+2. Add `https://mcp.postlain.com/mcp` as the remote MCP endpoint.
 3. Select OAuth and complete the POSTLAIN consent screen.
 4. Review the requested scopes, discover the tools, and test `postlain_capabilities`.
 

@@ -26,6 +26,17 @@ async function request(url, init = {}) {
 function expectStatus(response, expected, label) {
   assert.equal(response.status, expected, label + ": expected HTTP " + expected + ", got " + response.status);
 }
+// Assert OAuth discovery advertises only the canonical MCP resource.
+const discoveryResponse = await request(BASE + "/.well-known/oauth-authorization-server");
+expectStatus(discoveryResponse, 200, "OAuth authorization-server discovery");
+const discovery = await discoveryResponse.json();
+assert.equal(discovery.issuer, BASE, "OAuth issuer does not match the canonical domain");
+assert.ok(Array.isArray(discovery.protected_resources), "OAuth discovery is missing protected_resources");
+assert.ok(discovery.protected_resources.includes(RESOURCE), "OAuth discovery advertises a stale or incorrect MCP resource");
+for (const endpoint of ["authorization_endpoint", "token_endpoint", "registration_endpoint"]) {
+  assert.equal(new URL(discovery[endpoint]).origin, BASE, endpoint + " is not hosted on the canonical domain");
+}
+
 function extractInput(html, name) {
   const match = html.match(new RegExp("<input[^>]*name=['\"]" + name + "['\"][^>]*value=['\"]([^'\"]*)['\"]", "i"));
   assert.ok(match, "Authorization form missing " + name + "; HTML received: " + html.slice(0, 3000));
