@@ -28,19 +28,9 @@ Use exactly one category label and exactly one state label on every triaged issu
 - Keep exactly one category label. If the category is unclear, leave it for maintainer triage rather than guessing.
 - `wontfix` is a state, not a category.
 
-## Repository label provisioning
+## Provisioning
 
-The repository already has `bug`, `enhancement`, and `wontfix`. The remaining state labels must be created in GitHub before triage automation can apply the complete vocabulary:
-
-- `needs-triage`
-- `needs-info`
-- `ready-for-agent`
-- `ready-for-human`
-
-Recommended descriptions:
-- `needs-triage`: Maintainer evaluation required
-- `needs-info`: Waiting for actionable information from the reporter
-- `ready-for-agent`: Verified and ready for an AI agent
-- `ready-for-human`: Requires human implementation or judgment
-
-Do not silently substitute GitHub's default `question` or `help wanted` labels; they do not encode the same state-machine semantics.
+- Existing labels `bug`, `enhancement`, and `wontfix` are reused.
+- The four missing state labels are declared in `.github/labels.json`.
+- `.github/workflows/sync-labels.yml` creates or updates those labels on pushes to `main` that touch the label manifest or sync workflow.
+- The workflow requires only the repository-scoped `issues: write` permission of GitHub Actions' `GITHUB_TOKEN`. It does not require a personal access token or stored secret.
