@@ -7,7 +7,7 @@ import { reviewHarness } from "./core/harness";
 import { buildWorkflow } from "./core/workflow";
 import { reviewEvidence } from "./core/evidence";
 import { DESIGN_DIMENSIONS, reviewQuality } from "./core/quality";
-import { reviewResearchBrief } from "./core/research";
+import { reviewResearchBrief, verifyClaimQuoteTraceability } from "./core/research";
 import { searchResearch } from "./core/research-provider";
 import { planDelegation } from "./core/orchestration";
 import { D1MemoryStore } from "./core/memory-store";
@@ -319,6 +319,54 @@ function createServer() {
       return {
         content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
         structuredContent: result
+      };
+    }
+  );
+
+
+  server.registerTool(
+    "postlain_research_quote_trace",
+    {
+      scopeChallenge: requireReadScope,
+      title: "Trace Research Quotes to Source Text",
+      description: "Check whether caller-provided evidence quotations occur in the supplied source text. This deterministic check provides quote traceability only. It does not establish that a quotation entails the claim, that the source is authentic, or that supplied text is an unaltered publisher copy.",
+      inputSchema: z.object({
+        sources: z.array(z.object({
+          id: z.string().trim().min(1).max(128),
+          content: z.string().max(12000).optional()
+        })).max(100),
+        claims: z.array(z.object({
+          id: z.string().trim().min(1).max(128),
+          statement: z.string().trim().min(1).max(4000),
+          kind: z.enum(["observed_fact", "user_claim", "proposal", "assumption"]),
+          citationIds: z.array(z.string().trim().min(1).max(128)).max(50),
+          evidenceQuotes: z.array(z.object({
+            sourceId: z.string().trim().min(1).max(128),
+            quote: z.string().max(1000)
+          })).max(20).default([])
+        })).max(250)
+      })
+    },
+    async (input) => {
+      const results = verifyClaimQuoteTraceability(input.claims, input.sources.map((source) => ({
+        id: source.id, url: "", sourceType: "other" as const, retrievedAt: Date.now(),
+        content: source.content
+      })));
+      const summary = {
+        method: "normalized_exact_quote_match",
+        semanticEntailmentVerified: false,
+        publisherAuthenticated: false,
+        sourceTextIndependentlyFetched: false,
+        totalQuotes: results.length,
+        quoteFound: results.filter((item) => item.status === "quote_found").length,
+        quoteNotFound: results.filter((item) => item.status === "quote_not_found").length,
+        sourceContentUnavailable: results.filter((item) => item.status === "source_content_unavailable").length,
+        invalidQuotes: results.filter((item) => item.status === "invalid_quote").length,
+        results
+      };
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(summary, null, 2) }],
+        structuredContent: summary
       };
     }
   );

@@ -21,6 +21,7 @@ export type ResearchSource = {
   publishedAt?: number;
   contentHash?: string;
   credibilityNotes?: string;
+  content?: string;
 };
 
 export type ResearchClaim = {
@@ -28,6 +29,7 @@ export type ResearchClaim = {
   statement: string;
   kind: ClaimKind;
   citationIds: string[];
+  evidenceQuotes?: Array<{ sourceId: string; quote: string }>;
 };
 
 export type ResearchBriefInput = {
@@ -258,4 +260,42 @@ export function reviewResearchBrief(input: ResearchBriefInput): ResearchBriefRev
     groundingStatus,
     warnings
   };
+}
+
+
+export type ClaimQuoteTraceability = {
+  claimId: string;
+  sourceId: string;
+  status: "quote_found" | "quote_not_found" | "source_content_unavailable" | "invalid_quote";
+  quote: string;
+};
+
+function normalizeEvidenceText(value: string): string {
+  return value.normalize("NFKC").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
+}
+
+/**
+ * Checks whether caller-provided evidence quotations occur verbatim (after
+ * whitespace/case normalization) in the supplied source text. This is a
+ * traceability check only, not semantic entailment or publisher authentication.
+ */
+export function verifyClaimQuoteTraceability(
+  claims: ResearchClaim[],
+  sources: ResearchSource[]
+): ClaimQuoteTraceability[] {
+  const sourceById = new Map(sources.map((source) => [source.id, source]));
+  const results: ClaimQuoteTraceability[] = [];
+  for (const claim of claims) {
+    for (const evidence of claim.evidenceQuotes ?? []) {
+      const quote = evidence.quote.trim();
+      const source = sourceById.get(evidence.sourceId);
+      let status: ClaimQuoteTraceability["status"];
+      if (!quote || quote.length > 1000) status = "invalid_quote";
+      else if (!source?.content?.trim()) status = "source_content_unavailable";
+      else status = normalizeEvidenceText(source.content).includes(normalizeEvidenceText(quote))
+        ? "quote_found" : "quote_not_found";
+      results.push({ claimId: claim.id, sourceId: evidence.sourceId, status, quote });
+    }
+  }
+  return results;
 }

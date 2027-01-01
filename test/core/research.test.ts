@@ -146,3 +146,26 @@ test("normalizeSourceUrl preserves case-sensitive paths while removing fragments
   assert.equal(unique.length, 2);
   assert.equal(duplicateUrls.length, 1);
 });
+
+
+test("verifyClaimQuoteTraceability checks exact source-text traceability without claiming semantic support", async () => {
+  const { verifyClaimQuoteTraceability } = await import("../../src/core/research");
+  const sources = [
+    makeSource({ id: "s1", content: "The service processed 120 requests during the measured interval." }),
+    makeSource({ id: "s2" })
+  ];
+  const claims = [{
+    id: "c1", statement: "The service processed 120 requests.",
+    kind: "observed_fact" as const, citationIds: ["s1", "s2"],
+    evidenceQuotes: [
+      { sourceId: "s1", quote: "processed 120 requests during the measured interval" },
+      { sourceId: "s1", quote: "processed 900 requests" },
+      { sourceId: "s2", quote: "any quote" },
+      { sourceId: "missing", quote: "any quote" }
+    ]
+  }];
+  const result = verifyClaimQuoteTraceability(claims, sources);
+  assert.deepEqual(result.map((item) => item.status), [
+    "quote_found", "quote_not_found", "source_content_unavailable", "source_content_unavailable"
+  ]);
+});
