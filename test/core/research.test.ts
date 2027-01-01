@@ -4,7 +4,7 @@ import {
   deduplicateSources,
   isSourceFresh,
   reviewResearchBrief,
-  scoreSourceCredibility,
+  scoreSourceMetadataCompleteness,
   validateCitations,
   type ResearchSource
 } from "../../src/core/research";
@@ -26,22 +26,12 @@ function makeSource(overrides: Partial<ResearchSource> = {}): ResearchSource {
   };
 }
 
-test("scoreSourceCredibility ranks official fresh HTTPS sources above stale community sources", () => {
-  const official = scoreSourceCredibility(makeSource(), NOW);
-  const staleCommunity = scoreSourceCredibility(
-    makeSource({
-      id: "s2",
-      url: "http://forum.example.com/post",
-      publisher: undefined,
-      contentHash: undefined,
-      sourceType: "community",
-      publishedAt: NOW - 300 * DAY_MS
-    }),
-    NOW
-  );
+test("scoreSourceMetadataCompleteness measures supplied metadata fields without implying source credibility", () => {
+  const official = scoreSourceMetadataCompleteness(makeSource());
+  const sparse = scoreSourceMetadataCompleteness(makeSource({ publisher: undefined, contentHash: undefined }));
 
-  assert.ok(official > 0.9);
-  assert.ok(staleCommunity < 0.4);
+  assert.equal(official, 1);
+  assert.equal(sparse, 1 / 3);
   assert.equal(isSourceFresh(makeSource({ publishedAt: NOW - 300 * DAY_MS }), NOW), false);
 });
 
@@ -84,6 +74,8 @@ test("reviewResearchBrief groups claims by kind and reports grounded status", ()
   });
 
   assert.equal(review.groundingStatus, "grounded");
+  assert.equal(review.averageMetadataCompleteness, 1);
+  assert.ok(review.warnings.some((warning) => warning.includes("not a source credibility rating")));
   assert.equal(review.claimsByKind.observed_fact.length, 1);
   assert.equal(review.claimsByKind.user_claim.length, 1);
   assert.equal(review.claimsByKind.proposal.length, 1);

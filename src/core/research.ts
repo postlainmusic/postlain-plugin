@@ -52,7 +52,7 @@ export type ResearchBriefReview = {
   uniqueSources: ResearchSource[];
   duplicateSourceUrls: string[];
   staleSourceIds: string[];
-  averageCredibility: number;
+  averageMetadataCompleteness: number;
   citationValidation: CitationValidationResult;
   claimsByKind: Record<ClaimKind, ResearchClaim[]>;
   groundingStatus: "grounded" | "needs_sources" | "stale_sources" | "invalid_sources";
@@ -62,13 +62,6 @@ export type ResearchBriefReview = {
 
 const DEFAULT_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000; // 180 days
 
-const BASE_CREDIBILITY: Record<ResearchSourceType, number> = {
-  official: 0.9,
-  academic: 0.85,
-  news: 0.65,
-  community: 0.45,
-  other: 0.3
-};
 
 export function normalizeSourceUrl(url: string): string {
   try {
@@ -97,27 +90,11 @@ export function isSourceFresh(
   return now - referenceTime <= maxAgeMs;
 }
 
-export function scoreSourceCredibility(
-  source: ResearchSource,
-  now: number,
-  maxAgeMs: number = DEFAULT_MAX_AGE_MS
-): number {
-  let score = BASE_CREDIBILITY[source.sourceType] ?? BASE_CREDIBILITY.other;
-
-  if (source.url.trim().toLowerCase().startsWith("https://")) {
-    score += 0.03;
-  }
-  if (source.publisher && source.publisher.trim().length > 0) {
-    score += 0.03;
-  }
-  if (source.contentHash && source.contentHash.trim().length > 0) {
-    score += 0.02;
-  }
-  if (!isSourceFresh(source, now, maxAgeMs)) {
-    score -= 0.15;
-  }
-
-  return Math.max(0, Math.min(1, Number(score.toFixed(2))));
+export function scoreSourceMetadataCompleteness(source: ResearchSource): number {
+  // Completeness is measurable from the supplied record. Source type, HTTPS,
+  // and publisher strings are caller/provider metadata, not proof of credibility.
+  const fields = [source.title?.trim(), source.publisher?.trim(), source.contentHash?.trim()];
+  return Number((fields.filter(Boolean).length / fields.length).toFixed(2));
 }
 
 export function deduplicateSources(sources: ResearchSource[]): {
@@ -200,8 +177,8 @@ export function reviewResearchBrief(input: ResearchBriefInput): ResearchBriefRev
   for (const [id, count] of ids) if (count > 1) invalidSourceIds.add(id);
   const invalidSourceList = [...invalidSourceIds].sort();
 
-  const scores = unique.map((source) => scoreSourceCredibility(source, input.now, maxAgeMs));
-  const averageCredibility =
+  const scores = unique.map(scoreSourceMetadataCompleteness);
+  const averageMetadataCompleteness =
     scores.length === 0
       ? 0
       : Number((scores.reduce((sum, score) => sum + score, 0) / scores.length).toFixed(2));
@@ -218,7 +195,9 @@ export function reviewResearchBrief(input: ResearchBriefInput): ResearchBriefRev
     claimsByKind[claim.kind].push(claim);
   }
 
-  const warnings: string[] = [];
+  const warnings: string[] = [
+    "Metadata completeness is not a source credibility rating. Publisher identity, source type, and content hashes are not independently authenticated."
+  ];
   if (duplicateUrls.length > 0) {
     warnings.push(`Removed ${duplicateUrls.length} duplicate source URL(s).`);
   }
@@ -253,7 +232,7 @@ export function reviewResearchBrief(input: ResearchBriefInput): ResearchBriefRev
     uniqueSources: unique,
     duplicateSourceUrls: duplicateUrls,
     staleSourceIds,
-    averageCredibility,
+    averageMetadataCompleteness,
     citationValidation,
     invalidSourceIds: invalidSourceList,
     claimsByKind,
