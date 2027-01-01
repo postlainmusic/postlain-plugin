@@ -101,3 +101,10 @@ Keep tool names and schemas backward-compatible where possible. If a breaking ch
 - `postlain_agent_set_status`: enable or disable an owner-managed registry record. This changes local registry availability only and does not authenticate or contact a remote agent.
 - `postlain_task_cancel`: cancel an owner-scoped task while queued or blocked. Cancellation is audited; it does not claim to stop remote execution.
 - Production E2E creates a uniquely named temporary agent/task, verifies idempotent enqueue, then cancels the task and disables the agent in a `finally` cleanup path. Audit events remain as content-free operation records.
+
+
+## OAuth scope enforcement
+- `mcp:read` is required for every MCP tool.
+- State-changing tools (`postlain_memory_remember`, `postlain_memory_forget`, `postlain_agent_register`, `postlain_agent_set_status`, `postlain_task_enqueue`, and `postlain_task_cancel`) additionally require `mcp:write`.
+- The MCP SDK scope challenge rejects calls before handler execution and asks the client to obtain the exact missing scope set.
+- Production E2E verifies that a read-only token cannot invoke a write tool and that a token granted both scopes can complete the write lifecycle.

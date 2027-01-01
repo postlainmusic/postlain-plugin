@@ -49,7 +49,7 @@ The queue does not dispatch or execute tasks. Cross-platform agent authenticatio
 - Worker: `postlain-plugin`
 - MCP endpoint: `https://postlain-plugin.postlain-music.workers.dev/mcp`
 - Transport: MCP Streamable HTTP.
-- Authentication: OAuth 2.1 with PKCE and server-issued personal owner props.
+- Authentication: OAuth 2.1 with PKCE and server-issued personal owner props. All tools require `mcp:read`; state-changing tools additionally require `mcp:write` through per-tool OAuth scope challenges.
 - Storage: dedicated D1 database for Plugin memory, agent/task records, and audit events; dedicated KV namespace for OAuth state.
 - Research: Firecrawl API key held as a Cloudflare Worker secret.
 
@@ -57,7 +57,7 @@ The queue does not dispatch or execute tasks. Cross-platform agent authenticatio
 
 CI on `main` performs dependency vulnerability audit, Cloudflare build, TypeScript typecheck, unit tests, D1 migrations, Worker deployment, endpoint smoke tests, and authenticated OAuth/MCP production E2E.
 
-The production E2E exercises OAuth, MCP initialization and tool discovery, foundation tools, Firecrawl research, Memory remember/recall/forget, and the agent/task registry round-trip. The latest lifecycle E2E also cancels its temporary task and disables its temporary agent in a cleanup path. Content-free audit events are retained.
+The production E2E exercises OAuth with separate read-only and read/write grants, verifies that read-only tokens are rejected from write tools, then tests MCP initialization and tool discovery, foundation tools, Firecrawl research, Memory remember/recall/forget, and the agent/task registry round-trip. The latest lifecycle E2E also cancels its temporary task and disables its temporary agent in a cleanup path. Content-free audit events are retained.
 
 ## Current limitations and release gate
 

@@ -5,9 +5,7 @@ const BASE = "https://postlain-plugin.postlain-music.workers.dev";
 const RESOURCE = BASE + "/mcp";
 
 const b64url = (value) => Buffer.from(value).toString("base64url");
-const verifier = b64url(randomBytes(32));
-const challenge = b64url(createHash("sha256").update(verifier).digest());
-const state = b64url(randomBytes(24));
+const REDIRECT_URI = "https://example.com/postlain-oauth-callback";
 
 const cookieJar = new Map();
 async function request(url, init = {}) {
@@ -58,6 +56,70 @@ async function rpc(method, params, id) {
   return payload.result;
 }
 
+async function authorizeClient(clientId, requestedScopes) {
+  const verifier = b64url(randomBytes(32));
+  const challenge = b64url(createHash("sha256").update(verifier).digest());
+  const state = b64url(randomBytes(24));
+  const authorizeUrl = new URL(BASE + "/authorize");
+  for (const [key, value] of Object.entries({
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: REDIRECT_URI,
+    scope: requestedScopes.join(" "),
+    state,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    resource: RESOURCE
+  })) authorizeUrl.searchParams.set(key, value);
+
+  const authorize = await request(authorizeUrl);
+  expectStatus(authorize, 200, "owner authorization page");
+  assert.match(authorize.headers.get("content-type") || "", /text\/html/i);
+  const html = await authorize.text();
+  const handle = extractInput(html, "handle");
+  const payload = extractInput(html, "scope_payload");
+  const sig = extractInput(html, "scope_sig");
+  assert.ok(payload && sig, "Owner consent payload or signature is missing");
+  const displayedScopes = [...html.matchAll(/name=['"]scope['"][^>]*value=['"]([^'"]+)['"]/gi)].map((match) => match[1]);
+  for (const scope of requestedScopes) {
+    assert.ok(displayedScopes.includes(scope), "Owner consent page did not display " + scope);
+  }
+
+  const form = new URLSearchParams({ handle, scope_payload: payload, scope_sig: sig, decision: "approve" });
+  for (const scope of displayedScopes) form.append("scope", scope);
+  const consent = await request(BASE + "/authorize", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: form
+  });
+  expectStatus(consent, 302, "owner authorization decision");
+  const callback = new URL(consent.headers.get("location"));
+  assert.equal(callback.origin, "https://example.com");
+  assert.equal(callback.pathname, "/postlain-oauth-callback");
+  assert.equal(callback.searchParams.get("state"), state);
+  const code = callback.searchParams.get("code");
+  assert.ok(code, "Authorization callback missing code");
+
+  const tokenResponse = await request(BASE + "/oauth/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      client_id: clientId,
+      code,
+      redirect_uri: REDIRECT_URI,
+      code_verifier: verifier,
+      resource: RESOURCE
+    })
+  });
+  expectStatus(tokenResponse, 200, "authorization code exchange");
+  const tokens = await tokenResponse.json();
+  assert.ok(tokens.access_token, "Token response missing access_token");
+  assert.ok(tokens.refresh_token, "Token response missing refresh_token");
+  assert.equal(tokens.token_type?.toLowerCase(), "bearer");
+  return tokens;
+}
+
 // Dynamic Client Registration
 const registration = await request(BASE + "/oauth/register", {
   method: "POST",
@@ -74,64 +136,10 @@ expectStatus(registration, 201, "dynamic client registration");
 const client = await registration.json();
 assert.ok(client.client_id, "DCR response missing client_id");
 
-// Owner authorization with PKCE
-const authorizeUrl = new URL(BASE + "/authorize");
-for (const [key, value] of Object.entries({
-  response_type: "code",
-  client_id: client.client_id,
-  redirect_uri: "https://example.com/postlain-oauth-callback",
-  scope: "mcp:read",
-  state,
-  code_challenge: challenge,
-  code_challenge_method: "S256",
-  resource: RESOURCE
-})) authorizeUrl.searchParams.set(key, value);
-
-const authorize = await request(authorizeUrl);
-expectStatus(authorize, 200, "owner authorization page");
-assert.match(authorize.headers.get("content-type") || "", /text\/html/i);
-const html = await authorize.text();
-const handle = extractInput(html, "handle");
-const payload = extractInput(html, "scope_payload");
-const sig = extractInput(html, "scope_sig");
-assert.ok(payload && sig, "Owner consent payload or signature is missing");
-const scopes = [...html.matchAll(/name=['"]scope['"][^>]*value=['"]([^'"]+)['"]/gi)].map((match) => match[1]);
-assert.ok(scopes.includes("mcp:read"), "Owner consent page did not display the requested scope");
-
-const form = new URLSearchParams({ handle, scope_payload: payload, scope_sig: sig, decision: "approve" });
-for (const scope of scopes) form.append("scope", scope);
-const consent = await request(BASE + "/authorize", {
-  method: "POST",
-  headers: { "content-type": "application/x-www-form-urlencoded" },
-  body: form
-});
-expectStatus(consent, 302, "owner authorization decision");
-const callback = new URL(consent.headers.get("location"));
-assert.equal(callback.origin, "https://example.com");
-assert.equal(callback.pathname, "/postlain-oauth-callback");
-assert.equal(callback.searchParams.get("state"), state);
-const code = callback.searchParams.get("code");
-assert.ok(code, "Authorization callback missing code");
-
-// Exchange code for tokens
-const tokenResponse = await request(BASE + "/oauth/token", {
-  method: "POST",
-  headers: { "content-type": "application/x-www-form-urlencoded" },
-  body: new URLSearchParams({
-    grant_type: "authorization_code",
-    client_id: client.client_id,
-    code,
-    redirect_uri: "https://example.com/postlain-oauth-callback",
-    code_verifier: verifier,
-    resource: RESOURCE
-  })
-});
-expectStatus(tokenResponse, 200, "authorization code exchange");
-const tokens = await tokenResponse.json();
-assert.ok(tokens.access_token, "Token response missing access_token");
-assert.ok(tokens.refresh_token, "Token response missing refresh_token");
-assert.equal(tokens.token_type?.toLowerCase(), "bearer");
-accessToken = tokens.access_token;
+// Obtain least-privilege read-only and full owner tokens. Write tools require an explicit mcp:write grant.
+const writeTokens = await authorizeClient(client.client_id, ["mcp:read", "mcp:write"]);
+const readTokens = await authorizeClient(client.client_id, ["mcp:read"]);
+accessToken = writeTokens.access_token;
 
 // MCP initialize
 const initResponse = await request(BASE + "/mcp", {
@@ -162,6 +170,39 @@ if (initResponse.headers.get("content-type")?.includes("text/event-stream")) {
 } else initPayload = JSON.parse(initBody);
 assert.ok(initPayload.result?.protocolVersion, "MCP initialize response missing protocolVersion");
 protocolVersion = initPayload.result.protocolVersion;
+
+// A read-only token must not be able to invoke a state-changing tool.
+accessToken = readTokens.access_token;
+const readOnlyWriteAttempt = await request(BASE + "/mcp", {
+  method: "POST",
+  headers: {
+    authorization: "Bearer " + accessToken,
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+    "mcp-protocol-version": protocolVersion
+  },
+  body: JSON.stringify({
+    jsonrpc: "2.0",
+    id: 90,
+    method: "tools/call",
+    params: {
+      name: "postlain_memory_remember",
+      arguments: {
+        key: "scope-e2e-must-not-write",
+        value: "This request must be rejected before persistence.",
+        scope: "owner"
+      }
+    }
+  })
+});
+const readOnlyBody = await readOnlyWriteAttempt.text();
+assert.equal(readOnlyWriteAttempt.status, 403, "mcp:read-only token unexpectedly invoked a write tool");
+assert.match(
+  (readOnlyWriteAttempt.headers.get("www-authenticate") || "") + readOnlyBody,
+  /insufficient_scope|mcp:write/i,
+  "Read-only scope challenge did not identify the missing write scope"
+);
+accessToken = writeTokens.access_token;
 
 // List and invoke all authenticated production tools
 const list = await rpc("tools/list", {}, 2);
