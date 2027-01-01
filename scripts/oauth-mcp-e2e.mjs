@@ -789,19 +789,29 @@ assert.ok(/^[a-f0-9]{64}$/.test(fetchedPayload.fetched[0].source?.contentHash ||
 const externalWorkflowCreated = await rpc("tools/call", {
   name: "postlain_workflow_create",
   arguments: {
-    objective: "Verify approved external GitHub read execution.",
-    deliverable: "A durable workflow receipt for a token-authorized GitHub API read.",
-    constraints: ["Read-only GitHub API operation."],
-    acceptanceCriteria: ["GitHub repository metadata retrieved"],
+    objective: "Verify approved external platform read execution.",
+    deliverable: "Durable workflow receipts for token-authorized GitHub and Cloudflare API reads.",
+    constraints: ["Read-only platform API operations.", "Do not expose credential material."],
+    acceptanceCriteria: ["GitHub repository metadata retrieved", "Cloudflare account metadata retrieved"],
     actions: [
-      { type: "github.api", criterion: "GitHub repository metadata retrieved", method: "GET", path: "/repos/postlainmusic/postlain-plugin" },
-      { type: "cloudflare.api", criterion: "Cloudflare Worker inventory retrieved", method: "GET", path: "/accounts/5da953b3d1c0e1c733cf2285f8e7ab39/workers/scripts" }
+      {
+        type: "github.api",
+        criterion: "GitHub repository metadata retrieved",
+        method: "GET",
+        path: "/repos/postlainmusic/postlain-plugin"
+      },
+      {
+        type: "cloudflare.api",
+        criterion: "Cloudflare account metadata retrieved",
+        method: "GET",
+        path: "/accounts/5da953b3d1c0e1c733cf2285f8e7ab39"
+      }
     ],
     riskLevel: "low",
-    idempotencyKey: "production-e2e-external-platform-read-v2"
+    idempotencyKey: "production-e2e-external-platform-reads-v2"
   }
 }, 90);
-assert.notEqual(externalWorkflowCreated.isError, true, "external workflow creation failed: " + JSON.stringify(externalWorkflowCreated.content));
+assert.notEqual(externalWorkflowCreated.isError, true, "external platform workflow creation failed: " + JSON.stringify(externalWorkflowCreated.content));
 const externalWorkflowPayload = JSON.parse(externalWorkflowCreated.content.find((item) => item.type === "text")?.text || "{}");
 const externalWorkflowId = externalWorkflowPayload.workflow?.workflow?.id;
 assert.ok(externalWorkflowId, "external workflow id missing");
@@ -811,23 +821,24 @@ const externalApproved = await rpc("tools/call", {
     workflowId: externalWorkflowId,
     expectedVersion: externalWorkflowPayload.workflow.workflow.version,
     targetStatus: "approved",
-    reason: "Approve the bounded read-only GitHub metadata request.",
+    reason: "Approve the bounded read-only platform metadata requests.",
     idempotencyKey: "production-e2e-external-platform-approve-v2"
   }
 }, 91);
-assert.notEqual(externalApproved.isError, true, "external workflow approval transition failed");
+assert.notEqual(externalApproved.isError, true, "external platform workflow approval transition failed");
 const externalExecuted = await rpc("tools/call", {
   name: "postlain_workflow_execute",
   arguments: { workflowId: externalWorkflowId }
 }, 92);
-assert.notEqual(externalExecuted.isError, true, "external GitHub workflow execution failed");
+assert.notEqual(externalExecuted.isError, true, "external platform workflow execution failed");
 const externalExecutedPayload = JSON.parse(externalExecuted.content.find((item) => item.type === "text")?.text || "{}");
 assert.equal(externalExecutedPayload.externalActionExecuted, true, "external action execution was not reported");
+assert.equal(externalExecutedPayload.receipts?.length, 2, "both platform actions must produce durable receipts");
 assert.equal(externalExecutedPayload.receipts?.[0]?.result?.ok, true, "GitHub API read did not succeed");
 assert.equal(externalExecutedPayload.receipts?.[0]?.result?.status, 200, "GitHub API read did not return HTTP 200");
 assert.equal(externalExecutedPayload.receipts?.[1]?.result?.ok, true, "Cloudflare API read did not succeed");
 assert.equal(externalExecutedPayload.receipts?.[1]?.result?.status, 200, "Cloudflare API read did not return HTTP 200");
-assert.equal(externalExecutedPayload.receipts.length, 2, "External workflow did not persist both platform receipts");
+
 
 const memoryKey = "production-e2e-" + randomBytes(8).toString("hex");
 let memoryId;
