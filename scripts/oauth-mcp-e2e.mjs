@@ -77,14 +77,13 @@ async function authorizeClient(clientId, requestedScopes) {
   assert.match(authorize.headers.get("content-type") || "", /text\/html/i);
   const html = await authorize.text();
   const handle = extractInput(html, "handle");
-  const displayedScopes = [...html.matchAll(/name=['"]scope['"][^>]*value=['"]([^'"]+)['"]/gi)].map((match) => match[1]);
+  const displayedScopes = [...html.matchAll(/<li>([^<]+)<\/li>/gi)].map((match) => match[1].trim());
   assert.ok(displayedScopes.length > 0, "Owner consent page did not display any requested scopes");
   for (const scope of requestedScopes) {
     assert.ok(displayedScopes.includes(scope), "Owner consent page did not display " + scope);
   }
 
   const form = new URLSearchParams({ handle, decision: "approve" });
-  for (const scope of displayedScopes) form.append("scope", scope);
   const consent = await request(BASE + "/authorize", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
