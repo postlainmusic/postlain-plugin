@@ -225,6 +225,7 @@ const expected = [
   "postlain_reliability_review",
   "postlain_repo_dependency_review",
   "postlain_research_review",
+  "postlain_research_quote_trace",
   "postlain_research_search",
   "postlain_task_cancel",
   "postlain_task_enqueue",
@@ -361,6 +362,21 @@ const calls = [
     hypothesis: "Additional edge-case tests will reduce false acceptance.",
     evidenceRefs: ["ci://production-e2e"],
     proposedBy: "postlain-e2e"
+  }],
+  ["postlain_research_quote_trace", {
+    sources: [
+      { id: "e2e-source", content: "The test system returned a successful response for the verified request." }
+    ],
+    claims: [{
+      id: "e2e-claim",
+      statement: "The test system returned a successful response.",
+      kind: "observed_fact",
+      citationIds: ["e2e-source"],
+      evidenceQuotes: [{
+        sourceId: "e2e-source",
+        quote: "returned a successful response for the verified request"
+      }]
+    }]
   }],
   ["postlain_research_review", {
     topic: "Production OAuth and MCP verification",
