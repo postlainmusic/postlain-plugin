@@ -74,7 +74,7 @@ function createServer() {
         version: "0.1.0",
         status: "foundation",
         connector: {
-          endpoint: (env as unknown as Env).MCP_RESOURCE,
+          endpoint: "https://postlain-plugin.postlain-music.workers.dev/mcp",
           transport: "MCP Streamable HTTP",
           authentication: "OAuth 2.1 authorization code with PKCE",
           clientRegistration: {
