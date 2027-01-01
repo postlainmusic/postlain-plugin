@@ -119,8 +119,8 @@ test("reviewResearchBrief rejects future-dated and malformed source metadata", (
     topic: "Metadata integrity",
     now: NOW,
     sources: [
-      makeSource({ id: "future", publishedAt: NOW + 2 * DAY_MS }),
-      makeSource({ id: "bad-hash", contentHash: "not-a-sha256" }),
+      makeSource({ id: "future", url: "https://example.com/future", publishedAt: NOW + 2 * DAY_MS }),
+      makeSource({ id: "bad-hash", url: "https://example.com/bad-hash", contentHash: "not-a-sha256" }),
       makeSource({ id: "unsafe-url", url: "http://example.com/source" })
     ],
     claims: [
