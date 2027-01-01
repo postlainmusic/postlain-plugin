@@ -23,7 +23,7 @@ type ActionReceipt = {
 export type WorkflowExecutionResult = {
   workflow: WorkflowDetail;
   pluginActionsExecuted: boolean;
-  externalActionExecuted: false;
+  externalActionExecuted: boolean;
   receipts: ActionReceipt[];
   failedAction?: { actionId: string; type: WorkflowAction["type"]; error: string };
 };

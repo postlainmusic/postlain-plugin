@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isAllowedWorkflowTransition,
-  workflowStageForStatus
+  workflowStageForStatus,
+  workflowActionRiskLevel
 } from "../../src/core/workflow-store";
 
 test("low-risk workflow transitions follow the persisted state machine", () => {
