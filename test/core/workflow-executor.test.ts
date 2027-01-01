@@ -38,6 +38,6 @@ test("workflow claim treats an expired running lease as reclaimable at the exact
 });
 
 test("failed workflow action update is fenced by a live lease and has seven bindings", () => {
-  assert.match(WORKFLOW_ACTION_FAILURE_UPDATE_SQL, /lease_expires_at > \\?/);
-  assert.equal((WORKFLOW_ACTION_FAILURE_UPDATE_SQL.match(/\\?/g) ?? []).length, 7);
+  assert.match(WORKFLOW_ACTION_FAILURE_UPDATE_SQL, /lease_expires_at > \?/);
+  assert.equal((WORKFLOW_ACTION_FAILURE_UPDATE_SQL.match(/\?/g) ?? []).length, 7);
 });
