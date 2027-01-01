@@ -205,6 +205,12 @@ accessToken = writeTokens.access_token;
 const list = await rpc("tools/list", {}, 2);
 const names = (list.tools || []).map((tool) => tool.name).sort();
 const expected = [
+  "cf_api",
+  "ci_runs_summary",
+  "gh_api",
+  "pages_deploy_audit",
+  "r2_manifest_check",
+  "repo_commit_batch",
   "postlain_agent_list",
   "postlain_agent_orchestration_plan",
   "postlain_agent_register",
