@@ -192,7 +192,8 @@ test("repoCommitBatch rejects idempotency-key reuse with different parameters", 
 test("repoCommitBatch recovers a completed GitHub commit when its KV receipt was not persisted", async () => {
   const originalFetch = globalThis.fetch;
   const kv = mockKv();
-  const marker = "POSTLAIN-Idempotency-Key: platform-test-recover-001";
+  const requestHash = await platformCommitRequestHash({ owner: "postlainmusic", repo: "postlain-plugin", branch: "main", message: "Recovered commit", expectedHead: HEAD, files: [{ path: "README.md", content: "already committed", mode: "100644" }] });
+  const marker = "POSTLAIN-Idempotency-Key: platform-test-recover-001; Request-SHA256: " + requestHash;
   const calls: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     calls.push(String(input));

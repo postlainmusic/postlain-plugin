@@ -157,11 +157,11 @@ function validateCommitCoordinates(owner: string, repo: string, branch: string):
 
 async function findCommittedBatch(
   env: PlatformEnv,
-  input: { owner: string; repo: string; branch: string; expectedHead: string; idempotencyKey: string; filesCount: number }
+  input: { owner: string; repo: string; branch: string; expectedHead: string; idempotencyKey: string; requestHash: string; filesCount: number }
 ): Promise<{ ok: true; repository: string; branch: string; previous_sha: string; commit_sha: string; files_count: number } | null> {
   const response = await github(env, "GET", `/repos/${input.owner}/${input.repo}/commits`, { sha: input.branch, per_page: 100 });
   if (!response.ok || !Array.isArray(response.data)) return null;
-  const marker = `POSTLAIN-Idempotency-Key: ${input.idempotencyKey}`;
+  const marker = `POSTLAIN-Idempotency-Key: ${input.idempotencyKey}; Request-SHA256: ${input.requestHash}`;
   const committed = (response.data as Array<Record<string, any>>).find((item) => {
     const message = String(item.commit?.message || "");
     const hasMarker = message.split(/\r?\n/).some((line) => line.trim() === marker);
@@ -229,7 +229,7 @@ export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unk
     return result;
   };
   const recover = async () => {
-    const result = await findCommittedBatch(env, { owner, repo, branch, expectedHead, idempotencyKey, filesCount: files.length });
+    const result = await findCommittedBatch(env, { owner, repo, branch, expectedHead, idempotencyKey, requestHash, filesCount: files.length });
     return result ? persist(result) : null;
   };
 
@@ -250,7 +250,7 @@ export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unk
   });
   if (!tree.ok) throw new Error(`Unable to create Git tree: HTTP ${tree.status}`);
   const nextCommit = await github(env, "POST", `/repos/${owner}/${repo}/git/commits`, undefined, {
-    message: `${message}\n\nPOSTLAIN-Idempotency-Key: ${idempotencyKey}`,
+    message: `${message}\n\nPOSTLAIN-Idempotency-Key: ${idempotencyKey}; Request-SHA256: ${requestHash}`,
     tree: (tree.data as any)?.sha,
     parents: [head]
   });
