@@ -793,7 +793,10 @@ const externalWorkflowCreated = await rpc("tools/call", {
     deliverable: "A durable workflow receipt for a token-authorized GitHub API read.",
     constraints: ["Read-only GitHub API operation."],
     acceptanceCriteria: ["GitHub repository metadata retrieved"],
-    actions: [{ type: "github.api", criterion: "GitHub repository metadata retrieved", method: "GET", path: "/repos/postlainmusic/postlain-plugin" }],
+    actions: [
+      { type: "github.api", criterion: "GitHub repository metadata retrieved", method: "GET", path: "/repos/postlainmusic/postlain-plugin" },
+      { type: "cloudflare.api", criterion: "Cloudflare Worker inventory retrieved", method: "GET", path: "/accounts/5da953b3d1c0e1c733cf2285f8e7ab39/workers/scripts" }
+    ],
     riskLevel: "low",
     idempotencyKey: "production-e2e-external-github-read-v1"
   }
@@ -822,6 +825,9 @@ const externalExecutedPayload = JSON.parse(externalExecuted.content.find((item) 
 assert.equal(externalExecutedPayload.externalActionExecuted, true, "external action execution was not reported");
 assert.equal(externalExecutedPayload.receipts?.[0]?.result?.ok, true, "GitHub API read did not succeed");
 assert.equal(externalExecutedPayload.receipts?.[0]?.result?.status, 200, "GitHub API read did not return HTTP 200");
+assert.equal(externalExecutedPayload.receipts?.[1]?.result?.ok, true, "Cloudflare API read did not succeed");
+assert.equal(externalExecutedPayload.receipts?.[1]?.result?.status, 200, "Cloudflare API read did not return HTTP 200");
+assert.equal(externalExecutedPayload.receipts.length, 2, "External workflow did not persist both platform receipts");
 
 const memoryKey = "production-e2e-" + randomBytes(8).toString("hex");
 let memoryId;

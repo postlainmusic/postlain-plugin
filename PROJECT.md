@@ -65,7 +65,7 @@ The production E2E creates unique temporary agent/task records, then cancels the
 | --- | --- | --- | --- |
 | M1. Foundation and production recovery | OAuth/MCP, CI/CD, core tools, dependency security | Production E2E and security checks pass | Complete |
 | M2. Persistent intelligence | Memory, research discovery/review, provenance, owner isolation | D1-backed Memory and live research E2E pass | Complete with stated research limits |
-| M3. Agent/task foundation | Registry, durable queue, idempotency, audit, task lifecycle | Owner isolation, concurrency tests, production lifecycle E2E pass | In progress pending CI for latest lifecycle commit |
+| M3. Agent/task foundation | Registry, durable queue, idempotency, audit, task lifecycle | Owner isolation, concurrency tests, production lifecycle E2E pass | Complete |
 | M4. Verification and safe execution | Stronger evidence verification and Plugin-owned execution contracts | Actual capability implementation, approval binding, audit, recovery, production E2E | Not complete |
 | M5. Benchmark and release readiness | Versioned task suite, raw run artifacts, independent grading | >=9.0/10 overall and no critical dimension below 8.5 | Not complete |
 

@@ -1,0 +1,151 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  callGitHub,
+  callCloudflare,
+  repoCommitBatch,
+  pagesDeployAudit,
+  r2ManifestCheck,
+  type PlatformEnv
+} from "../../src/core/platform-admin";
+
+const HEAD = "a".repeat(40);
+const BASE_TREE = "b".repeat(40);
+const NEXT_TREE = "c".repeat(40);
+const NEXT_COMMIT = "d".repeat(40);
+
+function env(overrides: Partial<PlatformEnv> = {}): PlatformEnv {
+  return { GITHUB_TOKEN: "test-github-token", CF_API_TOKEN: "test-cloudflare-token", CF_ACCOUNT_ID: "default-account", ...overrides };
+}
+function response(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "x-test": "present" } });
+}
+function mockKv(initial: string | null = null) {
+  let value = initial;
+  const writes: Array<{ key: string; value: string; options?: unknown }> = [];
+  const kv = {
+    get: async (key: string) => value,
+    put: async (key: string, next: string, options?: unknown) => { value = next; writes.push({ key, value: next, options }); }
+  } as unknown as KVNamespace;
+  return { kv, writes, read: () => value };
+}
+
+test("callGitHub sends token-authenticated requests to the canonical GitHub API origin", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(String(input), "https://api.github.com/repos/postlainmusic/postlain-plugin?per_page=2");
+    assert.equal(init?.method, "GET");
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer test-github-token");
+    return response({ full_name: "postlainmusic/postlain-plugin" });
+  }) as typeof fetch;
+  try {
+    const result = await callGitHub(env(), { path: "/repos/postlainmusic/postlain-plugin", query: { per_page: 2 } });
+    assert.equal(result.ok, true);
+    assert.equal(result.status, 200);
+    assert.equal((result.data as any).full_name, "postlainmusic/postlain-plugin");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("callCloudflare supports arbitrary token-authorized account paths without rewriting them", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(String(input), "https://api.cloudflare.com/client/v4/accounts/another-account/workers/scripts");
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer test-cloudflare-token");
+    return response({ success: true, result: [{ id: "worker-a" }] });
+  }) as typeof fetch;
+  try {
+    const result = await callCloudflare(env(), { path: "/accounts/another-account/workers/scripts" });
+    assert.equal(result.ok, true);
+    assert.equal((result.data as any).success, true);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("platform API path normalization rejects traversal, scheme-relative and fragment paths", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => { calls += 1; return response({}); }) as typeof fetch;
+  try {
+    for (const path of ["//evil.example/path", "/accounts/../users", "/accounts\\\\evil", "/workers#fragment", "https://evil.example"]) {
+      await assert.rejects(() => callCloudflare(env(), { path }), /absolute, normalized path/);
+    }
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("repoCommitBatch performs a guarded Git tree commit and stores its idempotent receipt", async () => {
+  const originalFetch = globalThis.fetch;
+  const kv = mockKv();
+  const calls: Array<{ url: string; method: string; body?: any }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = String(init?.method || "GET");
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    calls.push({ url: String(input), method, body });
+    if (calls.length === 1) return response({ object: { sha: HEAD } });
+    if (calls.length === 2) return response({ tree: { sha: BASE_TREE } });
+    if (calls.length === 3) return response({ sha: NEXT_TREE });
+    if (calls.length === 4) return response({ sha: NEXT_COMMIT });
+    if (calls.length === 5) return response({ ref: "refs/heads/main" });
+    throw new Error("Unexpected GitHub API request");
+  }) as typeof fetch;
+  try {
+    const result = await repoCommitBatch(env({ OAUTH_KV: kv.kv }), {
+      owner: "postlainmusic", repo: "postlain-plugin", branch: "main",
+      message: "Test guarded commit", expected_head_sha: HEAD,
+      idempotency_key: "platform-test-commit-001",
+      files: [{ path: "docs/test.txt", content: "verified" }]
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.commit_sha, NEXT_COMMIT);
+    assert.equal(calls.length, 5);
+    assert.equal(calls[2].method, "POST");
+    assert.equal(calls[3].body.parents[0], HEAD);
+    assert.equal(calls[4].method, "PATCH");
+    assert.equal(kv.writes.length, 1);
+    assert.equal(JSON.parse(kv.read() || "{}").commit_sha, NEXT_COMMIT);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("repoCommitBatch rejects stale HEAD before creating any Git objects", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => { calls += 1; return response({ object: { sha: "f".repeat(40) } }); }) as typeof fetch;
+  try {
+    await assert.rejects(() => repoCommitBatch(env({ OAUTH_KV: mockKv().kv }), {
+      repo: "postlain-plugin", branch: "main", message: "Stale commit",
+      expected_head_sha: HEAD, idempotency_key: "platform-test-stale-001",
+      files: [{ path: "README.md", content: "must not write" }]
+    }), /Stale HEAD/);
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("repoCommitBatch returns a cached idempotency receipt without calling GitHub again", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  const cached = JSON.stringify({ ok: true, repository: "postlainmusic/postlain-plugin", branch: "main", commit_sha: NEXT_COMMIT });
+  globalThis.fetch = (async () => { calls += 1; return response({}); }) as typeof fetch;
+  try {
+    const result = await repoCommitBatch(env({ OAUTH_KV: mockKv(cached).kv }), {
+      repo: "postlain-plugin", branch: "main", message: "Replay",
+      expected_head_sha: HEAD, idempotency_key: "platform-test-cache-001",
+      files: [{ path: "README.md", content: "same" }]
+    });
+    assert.equal(result.commit_sha, NEXT_COMMIT);
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Cloudflare Pages and R2 helper tools accept explicit token-authorized account IDs", async () => {
+  const originalFetch = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    urls.push(String(input));
+    return response({ success: true, result: { name: "project", latest_deployment: {} } });
+  }) as typeof fetch;
+  try {
+    await pagesDeployAudit(env(), { account_id: "pages-account", project: "site" });
+    await r2ManifestCheck(env(), { account_id: "r2-account", bucket: "assets", key: "latest.json" });
+    assert.equal(urls[0], "https://api.cloudflare.com/client/v4/accounts/pages-account/pages/projects/site");
+    assert.equal(urls[1], "https://api.cloudflare.com/client/v4/accounts/r2-account/r2/buckets/assets");
+  } finally { globalThis.fetch = originalFetch; }
+});
