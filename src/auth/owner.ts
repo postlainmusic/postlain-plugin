@@ -125,6 +125,7 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     const cookieDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(cookieValue));
     cookieHash = Array.from(new Uint8Array(cookieDigest), (byte) => byte.toString(16).padStart(2, "0")).join("");
     const now = Date.now();
+    await db.prepare("DELETE FROM oauth_consent_completions WHERE expires_at < ?").bind(now).run();
     const claim = await db.prepare(
       "INSERT OR IGNORE INTO oauth_consent_completions (handle_hash, cookie_hash, status, created_at, expires_at) VALUES (?, ?, 'processing', ?, ?)"
     ).bind(handleHash, cookieHash, now, now + 120000).run();
