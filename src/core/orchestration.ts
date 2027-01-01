@@ -19,6 +19,9 @@ export type DelegationPlan = {
   waves: string[][];
   conflicts: string[];
   blockedTaskIds: string[];
+  missingDependencies: Array<{ taskId: string; dependencyId: string }>;
+  duplicateTaskIds: string[];
+  dispatchable: boolean;
 };
 
 export type WriteOwnershipViolation = {
@@ -100,8 +103,9 @@ export function enforceWriteOwnership(
 
 export function planDelegation(tasks: DelegationTask[]): DelegationPlan {
   const taskMap = new Map<string, DelegationTask>();
+  const duplicateTaskIds = [...new Set(tasks.filter((task, index) => tasks.findIndex((item) => item.id === task.id) !== index).map((task) => task.id))].sort();
   for (const task of tasks) {
-    taskMap.set(task.id, task);
+    if (!taskMap.has(task.id)) taskMap.set(task.id, task);
   }
 
   const ownership = enforceWriteOwnership(tasks);
@@ -109,7 +113,11 @@ export function planDelegation(tasks: DelegationTask[]): DelegationPlan {
     (v) => `Overlapping write ownership on "${v.path}" by: ${v.owners.join(", ")}.`
   );
 
-  const remaining = new Set(tasks.map((t) => t.id));
+  const missingDependencies = tasks.flatMap((task) => task.dependencies
+    .filter((dependencyId) => !taskMap.has(dependencyId))
+    .map((dependencyId) => ({ taskId: task.id, dependencyId })));
+  const missingByTask = new Set(missingDependencies.map((item) => item.taskId));
+  const remaining = new Set(taskMap.keys());
   const completed = new Set<string>();
   const waves: string[][] = [];
   const assignments: DelegationAssignment[] = [];
@@ -119,7 +127,7 @@ export function planDelegation(tasks: DelegationTask[]): DelegationPlan {
     const ready = [...remaining]
       .map((id) => taskMap.get(id)!)
       .filter((task) =>
-        task.dependencies.every((dep) => !taskMap.has(dep) || completed.has(dep))
+        !missingByTask.has(task.id) && task.dependencies.every((dep) => completed.has(dep))
       )
       .sort((a, b) => {
         const prioDiff = (b.priority ?? 0) - (a.priority ?? 0);
@@ -154,7 +162,10 @@ export function planDelegation(tasks: DelegationTask[]): DelegationPlan {
     assignments,
     waves,
     conflicts,
-    blockedTaskIds
+    blockedTaskIds,
+    missingDependencies,
+    duplicateTaskIds,
+    dispatchable: conflicts.length === 0 && blockedTaskIds.length === 0 && duplicateTaskIds.length === 0
   };
 }
 
