@@ -53,7 +53,8 @@ export type ResearchBriefReview = {
   averageCredibility: number;
   citationValidation: CitationValidationResult;
   claimsByKind: Record<ClaimKind, ResearchClaim[]>;
-  groundingStatus: "grounded" | "needs_sources" | "stale_sources";
+  groundingStatus: "grounded" | "needs_sources" | "stale_sources" | "invalid_sources";
+  invalidSourceIds: string[];
   warnings: string[];
 };
 
@@ -80,6 +81,9 @@ export function isSourceFresh(
   if (!Number.isFinite(referenceTime) || !Number.isFinite(now) || maxAgeMs < 0) {
     return false;
   }
+  // Future-dated publication metadata must never make a source appear fresh.
+  // Allow a small clock-skew window for provider timestamps.
+  if (referenceTime > now + 5 * 60 * 1000) return false;
   return now - referenceTime <= maxAgeMs;
 }
 
@@ -161,6 +165,30 @@ export function reviewResearchBrief(input: ResearchBriefInput): ResearchBriefRev
   const staleSourceIds = unique
     .filter((source) => !isSourceFresh(source, input.now, maxAgeMs))
     .map((source) => source.id);
+  const invalidSourceIds = new Set<string>();
+  const ids = new Map<string, number>();
+  for (const source of unique) {
+    ids.set(source.id, (ids.get(source.id) ?? 0) + 1);
+    let parsedUrl: URL | undefined;
+    try { parsedUrl = new URL(source.url); } catch { /* invalid URL */ }
+    if (!parsedUrl || parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password) {
+      invalidSourceIds.add(source.id);
+    }
+    if (!Number.isFinite(source.retrievedAt) || source.retrievedAt < 0 ||
+        source.retrievedAt > input.now + 5 * 60 * 1000) {
+      invalidSourceIds.add(source.id);
+    }
+    if (source.publishedAt !== undefined &&
+        (!Number.isFinite(source.publishedAt) || source.publishedAt < 0 ||
+         source.publishedAt > input.now + 24 * 60 * 60 * 1000)) {
+      invalidSourceIds.add(source.id);
+    }
+    if (source.contentHash !== undefined && !/^[a-f0-9]{64}$/i.test(source.contentHash)) {
+      invalidSourceIds.add(source.id);
+    }
+  }
+  for (const [id, count] of ids) if (count > 1) invalidSourceIds.add(id);
+  const invalidSourceList = [...invalidSourceIds].sort();
 
   const scores = unique.map((source) => scoreSourceCredibility(source, input.now, maxAgeMs));
   const averageCredibility =
@@ -184,6 +212,9 @@ export function reviewResearchBrief(input: ResearchBriefInput): ResearchBriefRev
   if (duplicateUrls.length > 0) {
     warnings.push(`Removed ${duplicateUrls.length} duplicate source URL(s).`);
   }
+  if (invalidSourceList.length > 0) {
+    warnings.push(`Invalid or ambiguous source record(s): ${invalidSourceList.join(", ")}.`);
+  }
   if (staleSourceIds.length > 0) {
     warnings.push(`${staleSourceIds.length} source(s) exceed the freshness threshold.`);
   }
@@ -201,6 +232,8 @@ export function reviewResearchBrief(input: ResearchBriefInput): ResearchBriefRev
   let groundingStatus: ResearchBriefReview["groundingStatus"] = "grounded";
   if (unique.length === 0 || !citationValidation.valid) {
     groundingStatus = "needs_sources";
+  } else if (invalidSourceList.length > 0) {
+    groundingStatus = "invalid_sources";
   } else if (staleSourceIds.length > 0) {
     groundingStatus = "stale_sources";
   }
@@ -212,6 +245,7 @@ export function reviewResearchBrief(input: ResearchBriefInput): ResearchBriefRev
     staleSourceIds,
     averageCredibility,
     citationValidation,
+    invalidSourceIds: invalidSourceList,
     claimsByKind,
     groundingStatus,
     warnings

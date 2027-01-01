@@ -21,7 +21,7 @@ function makeSource(overrides: Partial<ResearchSource> = {}): ResearchSource {
     sourceType: "official",
     retrievedAt: NOW - DAY_MS,
     publishedAt: NOW - 5 * DAY_MS,
-    contentHash: "abc123",
+    contentHash: "a".repeat(64),
     ...overrides
   };
 }
@@ -111,4 +111,27 @@ test("reviewResearchBrief marks stale source material separately from missing ci
   assert.equal(review.groundingStatus, "stale_sources");
   assert.deepEqual(review.staleSourceIds, ["s1"]);
   assert.equal(review.citationValidation.valid, true);
+});
+
+
+test("reviewResearchBrief rejects future-dated and malformed source metadata", () => {
+  const review = reviewResearchBrief({
+    topic: "Metadata integrity",
+    now: NOW,
+    sources: [
+      makeSource({ id: "future", publishedAt: NOW + 2 * DAY_MS }),
+      makeSource({ id: "bad-hash", contentHash: "not-a-sha256" }),
+      makeSource({ id: "unsafe-url", url: "http://example.com/source" })
+    ],
+    claims: [
+      { id: "c1", statement: "Claim", kind: "observed_fact", citationIds: ["future"] }
+    ]
+  });
+  assert.equal(review.groundingStatus, "invalid_sources");
+  assert.deepEqual(review.invalidSourceIds, ["bad-hash", "future", "unsafe-url"]);
+  assert.ok(review.warnings.some((warning) => warning.includes("Invalid or ambiguous")));
+});
+
+test("isSourceFresh treats materially future-dated publication metadata as invalid", () => {
+  assert.equal(isSourceFresh(makeSource({ publishedAt: NOW + DAY_MS }), NOW), false);
 });
