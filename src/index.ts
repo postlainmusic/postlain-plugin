@@ -9,6 +9,7 @@ import { reviewEvidence } from "./core/evidence";
 import { DESIGN_DIMENSIONS, reviewQuality } from "./core/quality";
 import { reviewResearchBrief } from "./core/research";
 import { searchResearch } from "./core/research-provider";
+import { planDelegation } from "./core/orchestration";
 import { D1MemoryStore } from "./core/memory-store";
 import { resolveMemoryOwnerId } from "./auth/memory-identity";
 import { OwnerAuthorizationHandler } from "./auth/owner";
@@ -49,12 +50,13 @@ function createServer() {
           "Design quality review gate against a fixed rubric",
           "Research brief review for supplied sources, freshness metadata, and citation integrity",
           "Live web search through Firecrawl plus scholarly/reference discovery through Crossref and Wikipedia",
-          "Owner-scoped persistent memory MCP tools backed by the production D1 repository"
+          "Owner-scoped persistent memory MCP tools backed by the production D1 repository",
+          "Deterministic agent task decomposition, dependency waves, and write-ownership conflict checks"
         ],
         not_operational_yet: [
           "Independent full-text claim verification and publisher authentication",
           "External tool execution",
-          "Agent-to-agent orchestration",
+          "Live agent-to-agent dispatch and remote execution",
           "POSTLAIN Office integration"
         ],
         security_posture:
@@ -119,6 +121,38 @@ function createServer() {
         steps,
         limitation:
           "This is a generated plan only. It does not create a task record, grant permissions, request approval, or execute external actions."
+      };
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+  server.registerTool(
+    "postlain_agent_orchestration_plan",
+    {
+      title: "Plan Multi-Agent Work",
+      description:
+        "Build a deterministic multi-agent delegation plan with dependency waves, missing-dependency detection, duplicate task detection, and overlapping write-ownership checks. This tool plans only: it does not contact agents, dispatch tasks, grant permissions, or execute work. A plan is dispatchable only when dependencies, task identities, and write ownership are valid.",
+      inputSchema: z.object({
+        tasks: z.array(z.object({
+          id: z.string().trim().min(1).max(128),
+          role: z.string().trim().min(1).max(100),
+          ownedPaths: z.array(z.string().trim().min(1).max(500)).max(50),
+          dependencies: z.array(z.string().trim().min(1).max(128)).max(100),
+          priority: z.number().int().min(-100).max(100).optional()
+        })).min(1).max(100)
+      })
+    },
+    async (input) => {
+      const plan = planDelegation(input.tasks);
+      const result = {
+        ...plan,
+        taskCount: input.tasks.length,
+        executionPerformed: false,
+        limitation:
+          "This is a deterministic delegation plan only. No agent was contacted, no task was persisted or dispatched, and no external action was executed. Dispatch requires registered agent identities, scoped authorization, persistent run state, idempotency, audit receipts, and recovery controls."
       };
       return {
         content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
