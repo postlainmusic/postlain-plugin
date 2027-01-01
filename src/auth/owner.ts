@@ -3,7 +3,26 @@ import {
   type OAuthHelpers
 } from "@cloudflare/workers-oauth-provider";
 
-type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers };
+type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers; OAUTH_KV?: KVNamespace };
+
+async function consentDiagnostics(request: Request, handle: string, env: AuthEnv) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(handle));
+  const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const cookieName = "__Host-oauth-consent-" + hash.slice(0, 16);
+  const cookieHeader = request.headers.get("cookie") ?? "";
+  const cookiePresent = cookieHeader.split(";").some((part) => part.trim().startsWith(cookieName + "="));
+  const transactionPresent = env.OAUTH_KV
+    ? (await env.OAUTH_KV.get("transaction:" + hash)) !== null
+    : null;
+  return {
+    handle_fingerprint: hash.slice(0, 16),
+    expected_cookie_present: cookiePresent,
+    transaction_present: transactionPresent,
+    request_id: request.headers.get("cf-ray") ?? "unavailable",
+    origin_state: request.headers.get("origin") === null ? "absent" : request.headers.get("origin") === "null" ? "opaque" : "present",
+    sec_fetch_site: request.headers.get("sec-fetch-site") ?? "absent"
+  };
+}
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -34,6 +53,12 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
     const oauthRequest = await oauth.parseAuthRequest(request);
     const details = await oauth.describeConsent(oauthRequest);
     const consent = await oauth.beginConsent(oauthRequest);
+    const issuedCookie = consent.headers.get("set-cookie") ?? "";
+    console.info("POSTLAIN OAuth consent page issued", {
+      code: "OAUTH_CONSENT_STARTED",
+      cookie_name: issuedCookie.split("=", 1)[0] || "unavailable",
+      request_id: request.headers.get("cf-ray") ?? "unavailable"
+    });
 
     const scopeList = details.scope.length
       ? "<ul>" + details.scope.map((scope) => "<li>" + escapeHtml(scope) + "</li>").join("") + "</ul>"
@@ -81,6 +106,12 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
   }
 
 
+  const diagnostics = await consentDiagnostics(request, handle, env);
+  console.info("POSTLAIN OAuth consent submitted", {
+    code: "OAUTH_CONSENT_SUBMITTED",
+    ...diagnostics
+  });
+
   try {
     if (decision === "deny") {
       const denied = await oauth.denyConsent(request, handle);
@@ -97,6 +128,11 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
       scope: approved.request.scope,
       userId: "postlain-owner"
     });
+    console.info("POSTLAIN OAuth consent approved", {
+      code: "OAUTH_CONSENT_APPROVED",
+      handle_fingerprint: diagnostics.handle_fingerprint,
+      request_id: diagnostics.request_id
+    });
     const headers = new Headers(approved.headers);
     headers.set("Location", completed.redirectTo);
     headers.set("Cache-Control", "no-store");
@@ -108,7 +144,11 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
       reason,
       cookie_present: request.headers.has("cookie"),
       origin_state: request.headers.get("origin") === null ? "absent" : request.headers.get("origin") === "null" ? "opaque" : "present",
-      sec_fetch_site: request.headers.get("sec-fetch-site") ?? "absent"
+      sec_fetch_site: request.headers.get("sec-fetch-site") ?? "absent",
+      handle_fingerprint: diagnostics.handle_fingerprint,
+      expected_cookie_present: diagnostics.expected_cookie_present,
+      transaction_present: diagnostics.transaction_present,
+      request_id: diagnostics.request_id
     });
     return page(
       "Authorization could not be completed",
