@@ -81,7 +81,7 @@ function hidden(html: string, name: string): string {
 }
 
 function makeConsentForm(html: string, decision = "approve", scopes = ["mcp:read"]): URLSearchParams {
-  const form = new URLSearchParams({ handle: hidden(html, "handle"), decision });
+  const form = new URLSearchParams({ handle: hidden(html, "handle"), decision, restart_url: hidden(html, "restart_url") });
   for (const scope of scopes) form.append("scope", scope);
   return form;
 }
@@ -177,4 +177,34 @@ test("consent denial consumes the handle and redirects with access_denied", asyn
   }), env(oauth));
   assert.equal(result.status, 302);
   assert.equal(result.headers.get("location"), "https://chatgpt.com/callback?error=access_denied");
+});
+
+test("consent rejection offers a safe same-origin browser recovery link", async () => {
+  const oauth = createOAuth();
+  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize?client_id=client-1"), env(oauth));
+  const html = await start.text();
+  const result = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize", {
+    method: "POST",
+    body: makeConsentForm(html)
+  }), env(oauth));
+  assert.equal(result.status, 400);
+  const diagnostic = await result.text();
+  assert.match(diagnostic, /Open connection in browser/);
+  assert.match(diagnostic, /target='_blank'/);
+  assert.match(diagnostic, /postlain-plugin\.example\.workers\.dev\/authorize\?client_id=client-1/);
+});
+
+test("consent recovery never renders a cross-origin URL", async () => {
+  const oauth = createOAuth();
+  const start = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize"), env(oauth));
+  const html = await start.text();
+  const form = makeConsentForm(html);
+  form.set("restart_url", "https://attacker.example/authorize");
+  const result = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/authorize", {
+    method: "POST",
+    body: form
+  }), env(oauth));
+  const diagnostic = await result.text();
+  assert.doesNotMatch(diagnostic, /attacker\.example/);
+  assert.doesNotMatch(diagnostic, /Open connection in browser/);
 });
