@@ -717,7 +717,7 @@ function createServer() {
   server.registerTool("cf_api", {
     scopeChallenge: requireWriteScope, title: "Cloudflare API (POSTLAIN account)",
     description: "Full Cloudflare API access within the configured account using the connected Cloudflare token. Requests can read and mutate account resources permitted by that token. API path normalization and token permissions still apply.",
-    inputSchema: z.object({ method: z.enum(["GET","HEAD","POST","PUT","PATCH","DELETE"]).default("GET"), path: z.string().trim().min(1).max(2000), query: z.record(z.string(), z.unknown()).optional(), body: z.unknown().optional(), confirm: z.boolean().default(false) })
+    inputSchema: z.object({ method: z.enum(["GET","HEAD","POST","PUT","PATCH","DELETE"]).default("GET"), path: z.string().trim().min(1).max(2000), query: z.record(z.string(), z.unknown()).optional(), body: z.unknown().optional() })
   }, async (input) => { const result = await callCloudflare(env as unknown as PlatformAdminEnv, input as Record<string, unknown>); return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], structuredContent: result }; });
   server.registerTool("repo_commit_batch", {
     scopeChallenge: requireWriteScope, title: "Commit Multiple Files to a POSTLAIN Repository",
