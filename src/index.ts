@@ -81,6 +81,7 @@ function createServer() {
           "Research brief review for supplied sources, freshness metadata, and citation integrity",
           "Deterministic quote traceability checks against caller-supplied retrieved source text",
           "Live web search through Firecrawl plus scholarly/reference discovery through Crossref and Wikipedia",
+          "Reproducible 700-task benchmark evaluation runner with frozen-dataset hash, category, evidence, and independent-evaluator attestation metadata gates",
           "Owner-scoped persistent memory MCP tools backed by the production D1 repository",
           "Deterministic agent task decomposition, dependency waves, and write-ownership conflict checks",
           "Owner-scoped persistent agent registry and idempotent task queue with audit events",

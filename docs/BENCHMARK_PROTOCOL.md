@@ -41,11 +41,11 @@ The example above is illustrative only, not a benchmark task to be counted. The 
 
 Each result must match a dataset task ID and category and include the eight rubric dimensions defined in `src/core/evaluation.ts`. Every dimension needs an evidence marker. Each task result must also include:
 
-- `evaluator.evaluatorId`: identifiable reviewer reference.
-- `evaluator.independent`: true only when the reviewer is independent of the implementation.
-- `evaluator.evaluatedAt`: Unix milliseconds.
-- `evaluator.artifactSha256`: SHA-256 of the raw output/evidence artifact.
-- `evaluator.attestationRef`: durable reference to the review attestation.
+- `evaluation.evaluatorId`: identifiable reviewer reference.
+- `evaluation.independent`: true only when the reviewer is independent of the implementation.
+- `evaluation.evaluatedAt`: Unix milliseconds.
+- `evaluation.artifactSha256`: SHA-256 of the raw output/evidence artifact.
+- `evaluation.attestationRef`: durable reference to the review attestation.
 
 The Plugin checks the shape and consistency of these fields. It does not authenticate a reviewer or independently validate the contents of an attestation. A human release owner must inspect reviewer identity, conflicts of interest, and artifact references. Do not mark a reviewer independent merely to make the gate pass.
 

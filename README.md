@@ -58,6 +58,9 @@ The queue does not dispatch or execute tasks. Cross-platform agent authenticatio
 
 CI on `main` performs dependency vulnerability audit, Cloudflare build, TypeScript typecheck, unit tests, D1 migrations, Worker deployment, endpoint smoke tests, and authenticated OAuth/MCP production E2E.
 
+
+A reproducible benchmark evaluator is available through `npm run benchmark:evaluate -- --dataset <dataset.json> --results <results.json>`. It verifies the frozen dataset SHA-256, exact 700-task category distribution, result coverage, eight rubric dimensions, artifact hashes, and independent-evaluator attestation metadata. This runner does not authenticate reviewer identities or create a benchmark corpus. See [Benchmark Protocol](docs/BENCHMARK_PROTOCOL.md).
+
 The production E2E exercises OAuth with separate read-only and read/write grants, verifies that read-only tokens are rejected from write tools, then tests MCP initialization and tool discovery, foundation tools, Firecrawl research, Memory remember/recall/forget, and the agent/task registry round-trip. The latest lifecycle E2E also cancels its temporary task and disables its temporary agent in a cleanup path. Content-free audit events are retained.
 
 ## Current limitations and release gate
