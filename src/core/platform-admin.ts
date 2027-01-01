@@ -79,7 +79,18 @@ function validateMethod(method: string, args: Record<string, unknown>, env: Plat
 
 function safePath(value: unknown): string {
   const path = String(value || "");
-  if (!path.startsWith("/") || path.startsWith("//") || path.length > 2048 || path.includes("\\") || path.includes("..") || path.includes("#")) {
+  let decodedSegments: string[];
+  try {
+    decodedSegments = path.startsWith("/") ? path.slice(1).split("/").map((segment) => decodeURIComponent(segment)) : [];
+  } catch {
+    throw new Error("API path must be an absolute, normalized path without traversal.");
+  }
+  const invalidSegment = decodedSegments.some((segment) =>
+    !segment || segment === "." || segment === ".." || segment.includes("/") || segment.includes("\\") ||
+    segment.includes("#") || segment.includes("?") || /[\x00-\x1f\x7f]/.test(segment)
+  );
+  if (!path.startsWith("/") || path.startsWith("//") || path.length > 2048 || path.includes("\\") ||
+      path.includes("#") || path.includes("?") || /[\x00-\x1f\x7f]/.test(path) || invalidSegment) {
     throw new Error("API path must be an absolute, normalized path without traversal.");
   }
   return path;

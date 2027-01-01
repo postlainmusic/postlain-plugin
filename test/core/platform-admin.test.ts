@@ -243,6 +243,22 @@ test("repoCommitBatch rejects unsafe owner, branch, and file coordinates before 
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("platform API paths reject encoded traversal but allow harmless double dots in filenames", async () => {
+  const originalFetch = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    urls.push(String(input));
+    return response({ ok: true });
+  }) as typeof fetch;
+  try {
+    await callGitHub(env(), { path: "/repos/postlainmusic/postlain-plugin/contents/release..json" });
+    assert.match(urls[0], /release\.\.json/);
+    await assert.rejects(() => callGitHub(env(), { path: "/repos/%2e%2e/user" }), /absolute, normalized path/);
+    await assert.rejects(() => callGitHub(env(), { path: "/repos/%2Fetc/passwd" }), /absolute, normalized path/);
+    assert.equal(urls.length, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("platform helper tools reject unsafe GitHub coordinates and malformed Cloudflare account IDs", async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;
