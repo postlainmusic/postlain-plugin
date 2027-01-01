@@ -150,7 +150,7 @@ function validateCommitCoordinates(owner: string, repo: string, branch: string):
   if (!/^[A-Za-z0-9_.-]{1,100}$/.test(repo)) throw new Error("Invalid GitHub repository name.");
   const invalidBranch = !branch || branch.length > 240 || branch.startsWith("/") || branch.endsWith("/") ||
     branch.endsWith(".") || branch.includes("..") || branch.includes("//") || branch.includes("@{") ||
-    branch === "@" || branch.split("/").some((part) => part.startsWith(".") || part.endsWith(".lock")) ||
+    [...branch].some((character) => character.charCodeAt(0) < 33 || character.charCodeAt(0) === 127 || " ~^:?*[".includes(character) || character === "\\");
     [...branch].some((character) => character.charCodeAt(0) < 33 || character.charCodeAt(0) === 127 || " ~^:?*[\\\\".includes(character));
   if (invalidBranch) throw new Error("Invalid Git branch name.");
 }
@@ -164,7 +164,7 @@ async function findCommittedBatch(
   const marker = `POSTLAIN-Idempotency-Key: ${input.idempotencyKey}`;
   const committed = (response.data as Array<Record<string, any>>).find((item) => {
     const message = String(item.commit?.message || "");
-    const hasMarker = message.split(/\\r?\\n/).some((line) => line.trim() === marker);
+    const hasMarker = message.split(/\r?\n/).some((line) => line.trim() === marker);
     const hasExpectedParent = Array.isArray(item.parents) && item.parents.some((parent: Record<string, unknown>) => parent.sha === input.expectedHead);
     return hasMarker && hasExpectedParent && typeof item.sha === "string";
   });
@@ -179,7 +179,9 @@ async function findCommittedBatch(
   };
 }
 
-export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unknown> = {}) {
+export type RepoCommitBatchResult = { ok: true; repository: string; branch: string; previous_sha: string; commit_sha: string; files_count: number };
+
+export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unknown> = {}): Promise<RepoCommitBatchResult> {
   const repo = String(args.repo || "");
   const owner = String(args.owner || env.GITHUB_OWNER || "postlainmusic");
   const branch = String(args.branch || "main");
@@ -198,8 +200,8 @@ export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unk
     const path = String(file.path || "");
     const content = String(file.content ?? "");
     const parts = path.split("/");
-    if (!path || path.length > 500 || path.startsWith("/") || path.includes("\\\\") ||
-        /[\\x00-\\x1f\\x7f]/.test(path) || parts.some((part) => !part || part === "." || part === "..")) {
+    if (!path || path.length > 500 || path.startsWith("/") || path.includes("\\") ||
+        /[\x00-\x1f\x7f]/.test(path) || parts.some((part) => !part || part === "." || part === "..")) {
       throw new Error("Invalid repository file path.");
     }
     if (file.mode !== undefined && file.mode !== "100644" && file.mode !== "100755") {
@@ -212,17 +214,17 @@ export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unk
   if (!env.OAUTH_KV) throw new Error("Idempotency storage is unavailable.");
 
   const requestHash = await platformCommitRequestHash({ owner, repo, branch, message, expectedHead, files });
-  const cacheKey = `platform:commit:v2:${await sha256(`${owner}\\n${repo}\\n${branch}\\n${idempotencyKey}`)}`;
+  const cacheKey = `platform:commit:v2:${await sha256(JSON.stringify([owner, repo, branch, idempotencyKey]))}`;
   const cached = await env.OAUTH_KV.get(cacheKey);
   if (cached) {
-    const record = JSON.parse(cached) as { requestHash?: string; result?: unknown };
+    const record = JSON.parse(cached) as { requestHash?: string; result?: RepoCommitBatchResult };
     if (record.requestHash !== requestHash || record.result === undefined) {
       throw new Error("Idempotency key was already used for a different repository commit request.");
     }
     return record.result;
   }
 
-  const persist = async (result: unknown) => {
+  const persist = async (result: RepoCommitBatchResult): Promise<RepoCommitBatchResult> => {
     await env.OAUTH_KV!.put(cacheKey, JSON.stringify({ requestHash, result }), { expirationTtl: 86400 });
     return result;
   };
@@ -248,7 +250,7 @@ export async function repoCommitBatch(env: PlatformEnv, args: Record<string, unk
   });
   if (!tree.ok) throw new Error(`Unable to create Git tree: HTTP ${tree.status}`);
   const nextCommit = await github(env, "POST", `/repos/${owner}/${repo}/git/commits`, undefined, {
-    message: `${message}\\n\\nPOSTLAIN-Idempotency-Key: ${idempotencyKey}`,
+    message: `${message}\n\nPOSTLAIN-Idempotency-Key: ${idempotencyKey}`,
     tree: (tree.data as any)?.sha,
     parents: [head]
   });

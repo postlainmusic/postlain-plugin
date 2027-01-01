@@ -199,7 +199,7 @@ test("repoCommitBatch recovers a completed GitHub commit when its KV receipt was
     if (calls.length === 1) return response({ object: { sha: NEXT_COMMIT } });
     if (calls.length === 2) return response([{
       sha: NEXT_COMMIT,
-      commit: { message: "Recovered commit\\n\\n" + marker },
+      commit: { message: "Recovered commit\n\n" + marker },
       parents: [{ sha: HEAD }]
     }]);
     throw new Error("Unexpected GitHub API request");
