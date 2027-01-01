@@ -105,3 +105,7 @@ A target distribution or aggregation helper is not a benchmark run. A valid rele
 ## Completion policy
 
 Do not mark M4/M5 complete, claim 9.0/10, or describe Plugin as fully autonomous until the corresponding live behavior and acceptance evidence exist. A source-only helper, plan, unit fixture, or successful deploy is not proof of operational capability.
+
+
+## Additional deterministic engineering tools
+The MCP surface also exposes code-change planning, patch-boundary validation, failure classification, dependency graph review, reliability calculations, objective decomposition, verification gate review, cross-model output reconciliation, and human-gated improvement proposal drafting. These tools operate on caller-supplied data. They do not edit files, execute commands, fetch repositories, invoke external models, or perform autonomous improvement.

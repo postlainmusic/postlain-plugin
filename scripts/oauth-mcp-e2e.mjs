@@ -213,14 +213,23 @@ const expected = [
   "postlain_agent_register",
   "postlain_agent_set_status",
   "postlain_capabilities",
+  "postlain_code_change_plan",
+  "postlain_cross_model_review",
+  "postlain_debug_plan",
   "postlain_design_quality_review",
   "postlain_evidence_review",
   "postlain_harness_review",
+  "postlain_improvement_propose",
+  "postlain_patch_validate",
+  "postlain_problem_solve",
+  "postlain_reliability_review",
+  "postlain_repo_dependency_review",
   "postlain_research_review",
   "postlain_research_search",
   "postlain_task_cancel",
   "postlain_task_enqueue",
   "postlain_task_list",
+  "postlain_verification_gate",
   "postlain_workflow_plan",
   "postlain_memory_remember",
   "postlain_memory_recall",
@@ -271,6 +280,82 @@ const calls = [
       severity: "low"
     }]
   }],
+  ["postlain_code_change_plan", {
+    objective: "Implement a scoped and testable change.",
+    targetFiles: ["src/core/example.ts"],
+    exclusions: ["secrets/"],
+    acceptanceCriteria: ["The plan identifies target files and verification."],
+    riskLevel: "low"
+  }],
+  ["postlain_patch_validate", {
+    files: [{ path: "src/core/example.ts", diff: "+export const safe = true;" }],
+    allowedPaths: ["src/core/"],
+    excludedPaths: []
+  }],
+  ["postlain_debug_plan", {
+    errorMessage: "TS2322: Type string is not assignable to type number.",
+    hypotheses: [{
+      id: "type-contract",
+      statement: "A caller passes a string into a numeric contract.",
+      evidence: ["TS2322"],
+      specificity: "high",
+      reproducible: true
+    }],
+    maxSteps: 5
+  }],
+  ["postlain_repo_dependency_review", {
+    modules: [
+      { path: "src/app.ts", imports: ["src/core.ts"], layer: "application" },
+      { path: "src/core.ts", imports: [], layer: "core" }
+    ],
+    changedPaths: ["src/core.ts"],
+    boundaryRules: [{ fromLayer: "core", forbiddenTargets: ["application"] }]
+  }],
+  ["postlain_reliability_review", {
+    failureClass: "transient",
+    attempt: 2,
+    baseDelayMs: 250,
+    maxDelayMs: 10000,
+    circuitBreaker: {
+      consecutiveFailures: 3,
+      failureThreshold: 3,
+      lastFailureAtMs: 1000,
+      nowMs: 5000,
+      cooldownMs: 3000
+    }
+  }],
+  ["postlain_problem_solve", {
+    objective: "Choose a maintainable implementation approach.",
+    options: [
+      { id: "a", label: "Option A", scores: [{ criterion: "quality", score: 9 }, { criterion: "cost", score: 7 }] },
+      { id: "b", label: "Option B", scores: [{ criterion: "quality", score: 8 }, { criterion: "cost", score: 9 }] }
+    ],
+    weights: [{ criterion: "quality", weight: 2 }, { criterion: "cost", weight: 1 }],
+    constraints: [{ id: "scope", description: "Stay within Plugin repository.", required: true, satisfied: true }]
+  }],
+  ["postlain_verification_gate", {
+    riskLevel: "low",
+    buildExitCode: 0,
+    testExitCode: 0,
+    baselinePassedTests: ["baseline"],
+    currentPassedTests: ["baseline", "new-test"],
+    evidence: [{ kind: "test", summary: "CI test artifact.", reference: "https://github.com/postlainmusic/postlain-plugin/actions" }],
+    independentVerificationPresent: false
+  }],
+  ["postlain_cross_model_review", {
+    selection: { complexity: "medium", riskLevel: "medium" },
+    outputs: [
+      { modelId: "model-a", answer: "The task is ready for verification.", confidence: 0.8 },
+      { modelId: "model-b", answer: "The task is ready for verification.", confidence: 0.9 }
+    ]
+  }],
+  ["postlain_improvement_propose", {
+    id: "e2e-proposal",
+    title: "Improve deterministic verification",
+    hypothesis: "Additional edge-case tests will reduce false acceptance.",
+    evidenceRefs: ["ci://production-e2e"],
+    proposedBy: "postlain-e2e"
+  }],
   ["postlain_research_review", {
     topic: "Production OAuth and MCP verification",
     sources: [{
@@ -312,7 +397,7 @@ try {
   const registered = await rpc("tools/call", {
     name: "postlain_agent_register",
     arguments: { name: agentName, role: "e2e-verifier", capabilities: ["production-round-trip"] }
-  }, 20);
+  }, 30);
   assert.notEqual(registered.isError, true, "agent_register returned isError");
   const registeredPayload = JSON.parse(registered.content.find((item) => item.type === "text")?.text || "{}");
   assert.equal(registeredPayload.created, true, "agent_register did not create a fresh agent");
@@ -331,7 +416,7 @@ try {
   const enqueued = await rpc("tools/call", {
     name: "postlain_task_enqueue",
     arguments: taskInput
-  }, 21);
+  }, 31);
   assert.notEqual(enqueued.isError, true, "task_enqueue returned isError");
   const enqueuedPayload = JSON.parse(enqueued.content.find((item) => item.type === "text")?.text || "{}");
   assert.equal(enqueuedPayload.created, true, "task_enqueue did not create a fresh task");
@@ -343,22 +428,22 @@ try {
   const retried = await rpc("tools/call", {
     name: "postlain_task_enqueue",
     arguments: taskInput
-  }, 22);
+  }, 32);
   const retriedPayload = JSON.parse(retried.content.find((item) => item.type === "text")?.text || "{}");
   assert.equal(retriedPayload.created, false, "idempotent retry created a duplicate task");
   assert.equal(retriedPayload.task?.id, taskId, "idempotent retry returned a different task");
 
-  const agentListAfter = await rpc("tools/call", { name: "postlain_agent_list", arguments: {} }, 23);
+  const agentListAfter = await rpc("tools/call", { name: "postlain_agent_list", arguments: {} }, 33);
   const agentListPayload = JSON.parse(agentListAfter.content.find((item) => item.type === "text")?.text || "{}");
   assert.ok(agentListPayload.agents?.some((agent) => agent.id === agentId), "agent list did not return the registered agent");
 
-  const taskListAfter = await rpc("tools/call", { name: "postlain_task_list", arguments: { limit: 200 } }, 24);
+  const taskListAfter = await rpc("tools/call", { name: "postlain_task_list", arguments: { limit: 200 } }, 34);
   const taskListPayload = JSON.parse(taskListAfter.content.find((item) => item.type === "text")?.text || "{}");
   assert.ok(taskListPayload.tasks?.some((task) => task.id === taskId), "task list did not return the enqueued task");
   assert.equal(taskListPayload.execution, "not_performed", "task queue inspection overstated execution");
 } finally {
   if (taskId) {
-    const cancelled = await rpc("tools/call", { name: "postlain_task_cancel", arguments: { taskId } }, 25);
+    const cancelled = await rpc("tools/call", { name: "postlain_task_cancel", arguments: { taskId } }, 35);
     assert.notEqual(cancelled.isError, true, "task_cancel returned isError");
     const payload = JSON.parse(cancelled.content.find((item) => item.type === "text")?.text || "{}");
     assert.equal(payload.task?.status, "cancelled", "E2E task was not cancelled");
@@ -368,7 +453,7 @@ try {
     const disabled = await rpc("tools/call", {
       name: "postlain_agent_set_status",
       arguments: { agentId, status: "disabled" }
-    }, 26);
+    }, 36);
     assert.notEqual(disabled.isError, true, "agent_set_status returned isError");
     const payload = JSON.parse(disabled.content.find((item) => item.type === "text")?.text || "{}");
     assert.equal(payload.agent?.status, "disabled", "E2E agent was not disabled");
@@ -379,7 +464,7 @@ try {
 const research = await rpc("tools/call", {
   name: "postlain_research_search",
   arguments: { query: "POSTLAIN Plugin Cloudflare Worker", providers: ["firecrawl"], limitPerProvider: 2 }
-}, 9);
+}, 40);
 assert.ok(research && Array.isArray(research.content), "research_search: missing MCP content");
 assert.notEqual(research.isError, true, "research_search returned isError: " + JSON.stringify(research.content));
 const researchPayload = JSON.parse(research.content.find((item) => item.type === "text")?.text || "{}");
@@ -407,7 +492,7 @@ try {
       confidence: 1,
       sensitivity: "ordinary"
     }
-  }, 10);
+  }, 50);
   assert.ok(saved && Array.isArray(saved.content), "memory_remember: missing MCP content");
   const savedPayload = JSON.parse(saved.content.find((item) => item.type === "text")?.text || "{}");
   assert.equal(savedPayload.saved, true, "memory_remember did not confirm save");
@@ -417,14 +502,14 @@ try {
   const recalled = await rpc("tools/call", {
     name: "postlain_memory_recall",
     arguments: { query: memoryKey, scope: "owner", maxItems: 10, maxChars: 1000 }
-  }, 11);
+  }, 51);
   const recalledPayload = JSON.parse(recalled.content.find((item) => item.type === "text")?.text || "{}");
   assert.ok(recalledPayload.entries?.some((entry) => entry.id === memoryId), "memory_recall did not return the saved record");
 
   const forgotten = await rpc("tools/call", {
     name: "postlain_memory_forget",
     arguments: { id: memoryId }
-  }, 12);
+  }, 52);
   const forgottenPayload = JSON.parse(forgotten.content.find((item) => item.type === "text")?.text || "{}");
   assert.equal(forgottenPayload.deleted, true, "memory_forget did not confirm physical deletion");
   memoryId = undefined;
@@ -432,12 +517,12 @@ try {
   const afterForget = await rpc("tools/call", {
     name: "postlain_memory_recall",
     arguments: { query: memoryKey, scope: "owner", maxItems: 10, maxChars: 1000 }
-  }, 13);
+  }, 53);
   const afterForgetPayload = JSON.parse(afterForget.content.find((item) => item.type === "text")?.text || "{}");
   assert.ok(!afterForgetPayload.entries?.some((entry) => entry.id === savedPayload.memory.id), "memory_recall returned a physically deleted record");
 } finally {
   if (memoryId) {
-    await rpc("tools/call", { name: "postlain_memory_forget", arguments: { id: memoryId } }, 14);
+    await rpc("tools/call", { name: "postlain_memory_forget", arguments: { id: memoryId } }, 54);
   }
 }
 
@@ -450,7 +535,8 @@ console.log(JSON.stringify({
     "access_and_refresh_token_issued",
     "mcp_initialize",
     "tools_list",
-    "all_foundation_tools_called",
+    "read_only_token_denied_from_write_tools",
+    "all_foundation_and_engineering_tools_called",
     "research_review_citation_round_trip",
     "live_firecrawl_web_source_discovery",
     "memory_remember_recall_forget_round_trip",

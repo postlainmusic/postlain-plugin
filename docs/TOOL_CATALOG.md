@@ -108,3 +108,17 @@ Keep tool names and schemas backward-compatible where possible. If a breaking ch
 - State-changing tools (`postlain_memory_remember`, `postlain_memory_forget`, `postlain_agent_register`, `postlain_agent_set_status`, `postlain_task_enqueue`, and `postlain_task_cancel`) additionally require `mcp:write`.
 - The MCP SDK scope challenge rejects calls before handler execution and asks the client to obtain the exact missing scope set.
 - Production E2E verifies that a read-only token cannot invoke a write tool and that a token granted both scopes can complete the write lifecycle.
+
+
+## Engineering, verification, and reliability tools
+- `postlain_code_change_plan`: contract-first plan with scope, acceptance criteria, and rollback requirements; no file edits.
+- `postlain_patch_validate`: checks caller-supplied diffs for path boundary violations and common secret patterns; no patch application.
+- `postlain_debug_plan`: classifies supplied errors and ranks supplied hypotheses; no command execution.
+- `postlain_repo_dependency_review`: analyzes caller-supplied module metadata for dependency cycles, impact, and layer-boundary violations; no repository fetch.
+- `postlain_reliability_review`: computes retry backoff, evaluates a supplied circuit-breaker snapshot, and drafts recovery steps; no live retry or scheduler.
+- `postlain_problem_solve`: decomposes an objective, ranks caller-scored options, and checks constraints.
+- `postlain_verification_gate`: evaluates supplied build/test results and evidence references; it does not run tests or authenticate evidence.
+- `postlain_cross_model_review`: reconciles caller-supplied model outputs; it does not invoke models and consensus is not independent verification.
+- `postlain_improvement_propose`: drafts an evidence-backed proposal pending human approval; it is not persisted and does not modify code.
+
+These tools expose deterministic engineering helpers as MCP capabilities. They are planning/review functions, not autonomous code execution or external tool execution.

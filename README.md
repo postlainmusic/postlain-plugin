@@ -76,3 +76,17 @@ The 700-task benchmark is a target, not a completed measured suite. No 9/10 scor
 - Keep deterministic core logic independent of MCP transport and Cloudflare runtime.
 - No secrets in Git.
 - Do not claim a capability is live without direct verification evidence.
+
+
+### Engineering and reliability
+- `postlain_code_change_plan`: scope-first code change planning.
+- `postlain_patch_validate`: patch boundary and common secret-pattern checks.
+- `postlain_debug_plan`: error classification and diagnostic planning.
+- `postlain_repo_dependency_review`: dependency cycles, impact, and layer-boundary analysis from supplied metadata.
+- `postlain_reliability_review`: backoff, circuit-breaker snapshot, and recovery-plan calculations.
+- `postlain_problem_solve`: objective decomposition, weighted option ranking, and constraint validation.
+- `postlain_verification_gate`: supplied build/test evidence and regression gate review.
+- `postlain_cross_model_review`: reconciliation of supplied model outputs, without model invocation.
+- `postlain_improvement_propose`: non-persisted proposal that remains pending human approval.
+
+These are deterministic review/planning tools. They do not edit repositories, execute commands, invoke external models, or dispatch agents.

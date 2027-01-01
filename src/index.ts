@@ -15,6 +15,16 @@ import { D1AgentTaskStore } from "./core/agent-task-store";
 import { resolveMemoryOwnerId } from "./auth/memory-identity";
 import { OwnerAuthorizationHandler } from "./auth/owner";
 
+import { planCodeChange, validatePatchBoundaries } from "./core/coding";
+import { buildDebugPlan } from "./core/debugging";
+import { buildDependencyGraph, detectDependencyCycles, findImpactedModules, checkBoundaryRules } from "./core/repo-intel";
+import { computeBackoffMs, evaluateCircuitBreaker, buildRecoveryPlan } from "./core/reliability";
+import { decomposeObjective, rankOptions, validateConstraintSatisfaction } from "./core/problem-solving";
+import { evaluateVerificationGate } from "./core/verification";
+import { selectModelTier, reconcileModelOutputs } from "./core/cross-model";
+import { proposeImprovement } from "./core/self-improvement";
+
+
 type Env = {
   OAUTH_KV: KVNamespace;
   MEMORY_DB: D1Database;
@@ -70,7 +80,15 @@ function createServer() {
           "Owner-scoped persistent memory MCP tools backed by the production D1 repository",
           "Deterministic agent task decomposition, dependency waves, and write-ownership conflict checks",
           "Owner-scoped persistent agent registry and idempotent task queue with audit events",
-          "Owner-scoped agent status management and task cancellation with audit receipts"
+          "Owner-scoped agent status management and task cancellation with audit receipts",
+          "Contract-first code change planning and caller-supplied patch boundary validation",
+          "Failure classification and bounded deterministic debugging plans",
+          "Dependency graph, cycle, layer-boundary, and impact review for supplied module metadata",
+          "Retry backoff, circuit-breaker snapshot evaluation, and deterministic recovery planning",
+          "Objective decomposition, weighted option ranking, and constraint satisfaction",
+          "Build/test evidence and regression verification gate evaluation",
+          "Cross-model output reconciliation with explicit independent-verification warning",
+          "Human-gated improvement proposal drafting without autonomous code changes"
         ],
         not_operational_yet: [
           "Independent full-text claim verification and publisher authentication",
@@ -315,6 +333,295 @@ function createServer() {
     },
     async (input) => {
       const result = await searchResearch(input.query, input.providers, input.limitPerProvider, (env as unknown as Env).FIRECRAWL_API_KEY);
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+
+  server.registerTool(
+    "postlain_code_change_plan",
+    {
+      scopeChallenge: requireReadScope,
+      title: "Plan a Scoped Code Change",
+      description: "Create a contract-first code change plan with explicit target files, exclusions, acceptance criteria, and rollback requirements. Planning only; it does not edit files or run code.",
+      inputSchema: z.object({
+        objective: z.string().trim().min(1).max(4000),
+        targetFiles: z.array(z.string().trim().min(1).max(512)).max(100),
+        exclusions: z.array(z.string().trim().min(1).max(512)).max(100).default([]),
+        acceptanceCriteria: z.array(z.string().trim().min(1).max(1000)).max(100),
+        rollbackPlan: z.string().max(4000).optional(),
+        riskLevel: RiskLevel
+      })
+    },
+    async (input) => {
+      const result = planCodeChange(input);
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+  server.registerTool(
+    "postlain_patch_validate",
+    {
+      scopeChallenge: requireReadScope,
+      title: "Validate Patch Boundaries",
+      description: "Inspect caller-supplied patch diffs for path-scope violations and common secret patterns. It does not apply patches, inspect a repository, or replace a security review.",
+      inputSchema: z.object({
+        files: z.array(z.object({
+          path: z.string().trim().min(1).max(512),
+          diff: z.string().max(50000)
+        })).max(100),
+        allowedPaths: z.array(z.string().trim().min(1).max(512)).min(1).max(100),
+        excludedPaths: z.array(z.string().trim().min(1).max(512)).max(100).default([]),
+        forbiddenPathPatterns: z.array(z.string().trim().min(1).max(200)).max(100).optional()
+      })
+    },
+    async (input) => {
+      const result = validatePatchBoundaries(input);
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+  server.registerTool(
+    "postlain_debug_plan",
+    {
+      scopeChallenge: requireReadScope,
+      title: "Classify Failure and Build Debug Plan",
+      description: "Classify a supplied error message, rank caller-supplied hypotheses, and produce bounded diagnostic steps. It does not inspect logs or execute commands.",
+      inputSchema: z.object({
+        errorMessage: z.string().max(20000),
+        hypotheses: z.array(z.object({
+          id: z.string().trim().min(1).max(128),
+          statement: z.string().trim().min(1).max(2000),
+          evidence: z.array(z.string().max(4000)).max(30),
+          specificity: z.enum(["low", "medium", "high"]),
+          reproducible: z.boolean()
+        })).max(50).default([]),
+        maxSteps: z.number().int().min(1).max(10).default(5)
+      })
+    },
+    async (input) => {
+      const result = buildDebugPlan(input.errorMessage, input.hypotheses, input.maxSteps);
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+  server.registerTool(
+    "postlain_repo_dependency_review",
+    {
+      scopeChallenge: requireReadScope,
+      title: "Review Repository Dependency Structure",
+      description: "Build a dependency graph from caller-supplied module metadata, detect cycles, identify impacted modules, and check declared layer boundaries. It does not fetch or inspect a repository.",
+      inputSchema: z.object({
+        modules: z.array(z.object({
+          path: z.string().trim().min(1).max(512),
+          imports: z.array(z.string().trim().min(1).max(512)).max(200),
+          layer: z.string().trim().min(1).max(100).optional()
+        })).min(1).max(500),
+        changedPaths: z.array(z.string().trim().min(1).max(512)).max(200).default([]),
+        boundaryRules: z.array(z.object({
+          fromLayer: z.string().trim().min(1).max(100),
+          forbiddenTargets: z.array(z.string().trim().min(1).max(100)).max(100),
+          reason: z.string().max(1000).optional()
+        })).max(100).default([])
+      })
+    },
+    async (input) => {
+      const graph = buildDependencyGraph(input.modules);
+      const cycles = detectDependencyCycles(graph);
+      const impact = findImpactedModules(graph, input.changedPaths);
+      const boundaryViolations = checkBoundaryRules(graph, input.boundaryRules);
+      const result = {
+        graph,
+        cycles,
+        impact,
+        boundaryViolations,
+        safe: cycles.length === 0 && boundaryViolations.length === 0
+      };
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+  server.registerTool(
+    "postlain_reliability_review",
+    {
+      scopeChallenge: requireReadScope,
+      title: "Review Reliability and Recovery",
+      description: "Calculate bounded retry backoff, evaluate a supplied circuit-breaker snapshot, and produce a deterministic recovery plan. This is an advisory calculation, not a live circuit breaker or scheduler.",
+      inputSchema: z.object({
+        failureClass: z.enum(["transient", "configuration", "authorization", "corruption", "unknown"]),
+        attempt: z.number().int().min(0).max(20).optional(),
+        baseDelayMs: z.number().int().min(0).max(60000).optional(),
+        maxDelayMs: z.number().int().min(0).max(120000).optional(),
+        circuitBreaker: z.object({
+          consecutiveFailures: z.number().int().min(0).max(100000),
+          failureThreshold: z.number().int().min(1).max(100000),
+          lastFailureAtMs: z.number().int().min(0),
+          nowMs: z.number().int().min(0),
+          cooldownMs: z.number().int().min(0).max(86400000)
+        }).optional()
+      })
+    },
+    async (input) => {
+      const result = {
+        recoveryPlan: buildRecoveryPlan(input.failureClass),
+        ...(input.attempt === undefined ? {} : {
+          backoffMs: computeBackoffMs(input.attempt, input.baseDelayMs, input.maxDelayMs)
+        }),
+        ...(input.circuitBreaker ? {
+          circuitBreaker: evaluateCircuitBreaker(input.circuitBreaker)
+        } : {}),
+        limitation: "No live retry, network call, or stateful circuit-breaker action was performed."
+      };
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+  server.registerTool(
+    "postlain_problem_solve",
+    {
+      scopeChallenge: requireReadScope,
+      title: "Decompose Objective and Rank Options",
+      description: "Decompose an objective, rank caller-supplied options against explicit weights, and validate required constraints. Scores and evidence are supplied by the caller; POSTLAIN does not invent missing measurements.",
+      inputSchema: z.object({
+        objective: z.string().trim().min(1).max(4000),
+        options: z.array(z.object({
+          id: z.string().trim().min(1).max(128),
+          label: z.string().trim().min(1).max(500),
+          scores: z.array(z.object({
+            criterion: z.string().trim().min(1).max(128),
+            score: z.number().min(0).max(10)
+          })).max(50),
+          violatedHardConstraints: z.array(z.string().trim().min(1).max(128)).max(50).optional()
+        })).max(100).default([]),
+        weights: z.array(z.object({
+          criterion: z.string().trim().min(1).max(128),
+          weight: z.number().min(0).max(100)
+        })).max(50).default([]),
+        constraints: z.array(z.object({
+          id: z.string().trim().min(1).max(128),
+          description: z.string().trim().min(1).max(1000),
+          required: z.boolean(),
+          satisfied: z.boolean()
+        })).max(100).default([])
+      })
+    },
+    async (input) => {
+      const options = input.options.map((option) => ({
+        ...option,
+        scores: Object.fromEntries(option.scores.map((item) => [item.criterion, item.score]))
+      }));
+      const weights = Object.fromEntries(input.weights.map((item) => [item.criterion, item.weight]));
+      const result = {
+        subtasks: decomposeObjective(input.objective),
+        rankedOptions: rankOptions(options, weights),
+        constraintSatisfaction: validateConstraintSatisfaction(input.constraints)
+      };
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+  server.registerTool(
+    "postlain_verification_gate",
+    {
+      scopeChallenge: requireReadScope,
+      title: "Evaluate Verification Gate",
+      description: "Evaluate supplied build/test exit codes, regression lists, evidence references, and independent-review status. It does not run tests or authenticate evidence.",
+      inputSchema: z.object({
+        riskLevel: RiskLevel,
+        buildExitCode: z.number().int(),
+        testExitCode: z.number().int(),
+        baselinePassedTests: z.array(z.string().trim().min(1).max(500)).max(1000).default([]),
+        currentPassedTests: z.array(z.string().trim().min(1).max(500)).max(1000).default([]),
+        evidence: z.array(z.object({
+          kind: z.enum(["build", "test", "typecheck", "lint", "manual_check", "independent_review"]),
+          summary: z.string().trim().min(1).max(2000),
+          reference: z.string().trim().min(1).max(2000)
+        })).max(100).default([]),
+        independentVerificationPresent: z.boolean().default(false)
+      })
+    },
+    async (input) => {
+      const result = evaluateVerificationGate(input);
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+  server.registerTool(
+    "postlain_cross_model_review",
+    {
+      scopeChallenge: requireReadScope,
+      title: "Review Cross-Model Outputs",
+      description: "Select a suggested model tier and reconcile outputs supplied by the caller. POSTLAIN does not invoke models, and agreement is explicitly not independent verification.",
+      inputSchema: z.object({
+        selection: z.object({
+          complexity: z.enum(["low", "medium", "high"]),
+          riskLevel: RiskLevel,
+          requiresDeepReasoning: z.boolean().optional()
+        }),
+        outputs: z.array(z.object({
+          modelId: z.string().trim().min(1).max(128),
+          answer: z.string().max(20000),
+          confidence: z.number().min(0).max(1).optional()
+        })).max(20).default([])
+      })
+    },
+    async (input) => {
+      const result = {
+        selectedTier: selectModelTier(input.selection),
+        reconciliation: reconcileModelOutputs(input.outputs)
+      };
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+        structuredContent: result
+      };
+    }
+  );
+
+  server.registerTool(
+    "postlain_improvement_propose",
+    {
+      scopeChallenge: requireReadScope,
+      title: "Draft a Human-Gated Improvement Proposal",
+      description: "Assess a proposed improvement for evidence and self-approval conflicts. The proposal is not persisted, does not modify code, and remains pending human approval.",
+      inputSchema: z.object({
+        id: z.string().trim().min(1).max(128),
+        title: z.string().trim().min(1).max(300),
+        hypothesis: z.string().trim().min(1).max(4000),
+        evidenceRefs: z.array(z.string().trim().min(1).max(1000)).max(100),
+        proposedBy: z.string().trim().min(1).max(128),
+        approvedBy: z.string().trim().min(1).max(128).optional()
+      })
+    },
+    async (input) => {
+      const result = {
+        ...proposeImprovement(input),
+        persisted: false,
+        codeChanged: false
+      };
       return {
         content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
         structuredContent: result
