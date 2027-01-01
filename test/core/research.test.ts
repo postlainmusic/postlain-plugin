@@ -31,7 +31,7 @@ test("scoreSourceMetadataCompleteness measures supplied metadata fields without 
   const sparse = scoreSourceMetadataCompleteness(makeSource({ publisher: undefined, contentHash: undefined }));
 
   assert.equal(official, 1);
-  assert.equal(sparse, 1 / 3);
+  assert.equal(sparse, 0.33);
   assert.equal(isSourceFresh(makeSource({ publishedAt: NOW - 300 * DAY_MS }), NOW), false);
 });
 
