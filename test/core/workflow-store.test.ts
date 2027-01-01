@@ -44,3 +44,47 @@ test("workflow action risk levels require matching workflow risk", async () => {
     type: "task.cancel", criterion: "Task cancelled", taskId: "task-1"
   }), "high");
 });
+
+test("executable workflows cannot complete before every action has a matching durable receipt", async () => {
+  const { getWorkflowCompletionBlockers } = await import("../../src/core/workflow-store");
+  const action = {
+    id: "action-1", ordinal: 0, criterion: "Agent disabled",
+    input: { type: "agent.set_status" as const, criterion: "Agent disabled", agentId: "agent-1", status: "disabled" as const },
+    status: "queued" as const, attemptCount: 0, result: null, leaseExpiresAt: null,
+    createdAt: 1, updatedAt: 1
+  };
+  const criterionEvidence = {
+    id: "evidence-1", workflowId: "workflow-1", criterion: "Agent disabled",
+    summary: "Caller supplied a statement, not an execution receipt.",
+    sourceReference: "https://example.com", method: "manual_inspection" as const,
+    independent: false, submittedBy: "owner", createdAt: 2
+  };
+  const blocked = getWorkflowCompletionBlockers({
+    acceptanceCriteria: ["Agent disabled"], actions: [action], evidence: [criterionEvidence]
+  });
+  assert.ok(blocked.some((item) => item.includes("has not succeeded")));
+  assert.ok(blocked.some((item) => item.includes("matching Plugin execution receipt")));
+
+  const succeeded = { ...action, status: "succeeded" as const, result: { agent: { status: "disabled" } } };
+  const receipt = {
+    ...criterionEvidence, id: "receipt-1",
+    sourceReference: "workflow-action://action-1",
+    method: "plugin_action_receipt" as const
+  };
+  assert.deepEqual(getWorkflowCompletionBlockers({
+    acceptanceCriteria: ["Agent disabled"], actions: [succeeded], evidence: [receipt]
+  }), []);
+});
+
+test("non-executable workflows still require evidence for every acceptance criterion", async () => {
+  const { getWorkflowCompletionBlockers } = await import("../../src/core/workflow-store");
+  assert.deepEqual(getWorkflowCompletionBlockers({
+    acceptanceCriteria: ["Research complete", "Review complete"],
+    actions: [],
+    evidence: [{
+      id: "evidence-1", workflowId: "workflow-1", criterion: "Research complete",
+      summary: "Reviewed", sourceReference: "https://example.com",
+      method: "manual_inspection", independent: false, submittedBy: "owner", createdAt: 1
+    }]
+  }), ["Missing evidence for: Review complete"]);
+});

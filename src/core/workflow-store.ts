@@ -31,6 +31,31 @@ export function workflowActionRiskLevel(action: WorkflowAction): WorkflowInput["
   }
 }
 
+export function getWorkflowCompletionBlockers(input: {
+  acceptanceCriteria: string[];
+  actions: WorkflowActionRecord[];
+  evidence: WorkflowEvidence[];
+}): string[] {
+  const blockers: string[] = [];
+  const covered = new Set(input.evidence.map((item) => item.criterion));
+  for (const criterion of input.acceptanceCriteria) {
+    if (!covered.has(criterion)) blockers.push(`Missing evidence for: ${criterion}`);
+  }
+  for (const action of input.actions) {
+    if (action.status !== "succeeded") {
+      blockers.push(`Action ${action.id} has not succeeded (status: ${action.status}).`);
+      continue;
+    }
+    const receipt = input.evidence.find((item) =>
+      item.method === "plugin_action_receipt" &&
+      item.sourceReference === `workflow-action://${action.id}` &&
+      item.criterion === action.criterion
+    );
+    if (!receipt) blockers.push(`Action ${action.id} is missing its matching Plugin execution receipt evidence.`);
+  }
+  return blockers;
+}
+
 export type PersistedWorkflowStatus =
   | "draft"
   | "awaiting_approval"
@@ -450,10 +475,13 @@ export class D1WorkflowStore {
     }
     if (input.targetStatus === "completed") {
       const detail = await this.get(ownerId, input.workflowId);
-      const covered = new Set(detail.evidence.map((item) => item.criterion));
-      const missing = detail.plan.input.acceptanceCriteria.filter((criterion) => !covered.has(criterion));
-      if (missing.length > 0) {
-        throw new Error(`Cannot complete workflow; evidence is missing for: ${missing.join("; ")}.`);
+      const blockers = getWorkflowCompletionBlockers({
+        acceptanceCriteria: detail.plan.input.acceptanceCriteria,
+        actions: detail.actions,
+        evidence: detail.evidence
+      });
+      if (blockers.length > 0) {
+        throw new Error(`Cannot complete workflow; ${blockers.join(" ")}`);
       }
     }
 
