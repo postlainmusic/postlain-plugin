@@ -10,15 +10,57 @@ export type PlatformEnv = {
 
 type ApiResult = { ok: boolean; status: number; jsonParsed: boolean; headers: Record<string, string>; data: unknown };
 
+export const PLATFORM_API_TIMEOUT_MS = 15_000;
+export const PLATFORM_API_MAX_REQUEST_BYTES = 1_000_000;
+export const PLATFORM_API_MAX_RESPONSE_BYTES = 2_000_000;
+
 function jsonBody(method: string, body: unknown, headers: Record<string, string>): BodyInit | undefined {
   if (method === "GET" || method === "HEAD" || body === undefined || body === null) return undefined;
-  if (typeof body === "string") return body;
+  if (typeof body === "string") {
+    if (new TextEncoder().encode(body).byteLength > PLATFORM_API_MAX_REQUEST_BYTES) {
+      throw new Error("Platform API request body exceeded the size limit.");
+    }
+    return body;
+  }
+  const serialized = JSON.stringify(body);
+  if (new TextEncoder().encode(serialized).byteLength > PLATFORM_API_MAX_REQUEST_BYTES) {
+    throw new Error("Platform API request body exceeded the size limit.");
+  }
   if (!Object.keys(headers).some((key) => key.toLowerCase() === "content-type")) headers["Content-Type"] = "application/json";
-  return JSON.stringify(body);
+  return serialized;
+}
+
+async function readBoundedBody(response: Response): Promise<string> {
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (declaredLength > PLATFORM_API_MAX_RESPONSE_BYTES) {
+    await response.body?.cancel();
+    throw new Error("Platform API response exceeded the size limit.");
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > PLATFORM_API_MAX_RESPONSE_BYTES) {
+      await reader.cancel();
+      throw new Error("Platform API response exceeded the size limit.");
+    }
+    chunks.push(value);
+  }
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(combined);
 }
 
 async function parseResponse(response: Response): Promise<ApiResult> {
-  const raw = await response.text();
+  const raw = await readBoundedBody(response);
   let data: unknown = raw;
   let jsonParsed = false;
   try { data = JSON.parse(raw); jsonParsed = true; } catch { /* preserve bounded text response */ }
@@ -64,7 +106,7 @@ async function github(env: PlatformEnv, method: string, path: string, query?: un
     "X-GitHub-Api-Version": "2022-11-28"
   };
   return parseResponse(await fetch(buildUrl("https://api.github.com", path, query), {
-    method, headers, body: jsonBody(method, body, headers)
+    method, headers, body: jsonBody(method, body, headers), signal: AbortSignal.timeout(PLATFORM_API_TIMEOUT_MS)
   }));
 }
 

@@ -6,6 +6,8 @@ import {
   repoCommitBatch,
   pagesDeployAudit,
   r2ManifestCheck,
+  PLATFORM_API_MAX_REQUEST_BYTES,
+  PLATFORM_API_MAX_RESPONSE_BYTES,
   type PlatformEnv
 } from "../../src/core/platform-admin";
 
@@ -69,6 +71,26 @@ test("platform API path normalization rejects traversal, scheme-relative and fra
       await assert.rejects(() => callCloudflare(env(), { path }), /absolute, normalized path/);
     }
     assert.equal(calls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("platform API calls enforce bounded request and response sizes", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    calls += 1;
+    assert.ok(init?.signal instanceof AbortSignal);
+    return new Response("x".repeat(PLATFORM_API_MAX_RESPONSE_BYTES + 1), { status: 200 });
+  }) as typeof fetch;
+  try {
+    await assert.rejects(() => callGitHub(env(), {
+      method: "POST",
+      path: "/repos/postlainmusic/postlain-plugin/issues",
+      body: { body: "x".repeat(PLATFORM_API_MAX_REQUEST_BYTES + 1) }
+    }), /request body exceeded the size limit/);
+    assert.equal(calls, 0);
+    await assert.rejects(() => callGitHub(env(), { path: "/user" }), /response exceeded the size limit/);
+    assert.equal(calls, 1);
   } finally { globalThis.fetch = originalFetch; }
 });
 
