@@ -798,7 +798,7 @@ const externalWorkflowCreated = await rpc("tools/call", {
     idempotencyKey: "production-e2e-external-github-read-v1"
   }
 }, 90);
-assert.notEqual(externalWorkflowCreated.isError, true, "external workflow creation failed");
+assert.notEqual(externalWorkflowCreated.isError, true, "external workflow creation failed: " + JSON.stringify(externalWorkflowCreated.content));
 const externalWorkflowPayload = JSON.parse(externalWorkflowCreated.content.find((item) => item.type === "text")?.text || "{}");
 const externalWorkflowId = externalWorkflowPayload.workflow?.workflow?.id;
 assert.ok(externalWorkflowId, "external workflow id missing");
