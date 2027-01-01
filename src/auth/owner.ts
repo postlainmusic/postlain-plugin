@@ -96,7 +96,36 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
   const scopeKey = CONSENT_SCOPE_PREFIX + handle;
   const storedScopePayload = await env.OAUTH_KV.get(scopeKey);
   if (!storedScopePayload) {
-    return page("Invalid authorization", "<p>This consent session has expired or has already been used. Return to ChatGPT and start again.</p>", 400);
+    // This branch runs before Cloudflare's browser-bound consent-cookie validation.
+    // Expose only non-secret request metadata so the owner can identify the failing layer.
+    const diagnosticId = crypto.randomUUID();
+    const cookiePresent = request.headers.has("cookie");
+    const origin = request.headers.get("origin");
+    const fetchSite = request.headers.get("sec-fetch-site");
+    const userAgent = request.headers.get("user-agent") ?? "";
+    const diagnostic = {
+      code: "CONSENT_SCOPE_KV_MISS",
+      id: diagnosticId,
+      method: request.method,
+      path: new URL(request.url).pathname,
+      cookie_present: cookiePresent,
+      origin_host: origin ? (() => { try { return new URL(origin).host; } catch { return "invalid"; } })() : "absent",
+      sec_fetch_site: fetchSite ?? "absent",
+      user_agent_family: /ChatGPT/i.test(userAgent) ? "ChatGPT" : /Chrome/i.test(userAgent) ? "Chrome" : /Safari/i.test(userAgent) ? "Safari" : "other"
+    };
+    console.warn("POSTLAIN OAuth consent diagnostic", diagnostic);
+    const details = Object.entries(diagnostic)
+      .map(([key, value]) => "<li><strong>" + escapeHtml(key) + ":</strong> <code>" + escapeHtml(String(value)) + "</code></li>")
+      .join("");
+    return page(
+      "Invalid authorization",
+      "<p><strong>Debug code: CONSENT_SCOPE_KV_MISS</strong></p>" +
+      "<p>The POST reached POSTLAIN, but the server could not find the one-time consent scope record in Cloudflare KV. The Cloudflare browser-cookie check has not run yet. This is not a cookie rejection.</p>" +
+      "<p>Likely causes: the record expired/was consumed, the form handle differs from the stored handle, or the KV write has not propagated to the location handling this POST.</p>" +
+      "<p>Diagnostic details:</p><ul>" + details + "</ul>" +
+      "<p>Share this screen with POSTLAIN support. Do not share browser cookies or authorization URLs.</p>",
+      400
+    );
   }
   let requestedScopes: Set<string>;
   try {
