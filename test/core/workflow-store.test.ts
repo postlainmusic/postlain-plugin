@@ -28,3 +28,19 @@ test("workflow status maps to an explicit lifecycle stage", () => {
   assert.equal(workflowStageForStatus("blocked"), "recover");
   assert.equal(workflowStageForStatus("cancelled"), "cancelled");
 });
+
+test("workflow action risk levels require matching workflow risk", async () => {
+  const { workflowActionRiskLevel } = await import("../../src/core/workflow-store");
+  assert.equal(workflowActionRiskLevel({
+    type: "agent.register", criterion: "Agent registered", name: "Agent", role: "test", capabilities: []
+  }), "low");
+  assert.equal(workflowActionRiskLevel({
+    type: "task.enqueue", criterion: "Task queued", title: "Task", description: "Description", role: "test", dependencies: []
+  }), "medium");
+  assert.equal(workflowActionRiskLevel({
+    type: "agent.set_status", criterion: "Agent disabled", agentId: "agent-1", status: "disabled"
+  }), "high");
+  assert.equal(workflowActionRiskLevel({
+    type: "task.cancel", criterion: "Task cancelled", taskId: "task-1"
+  }), "high");
+});

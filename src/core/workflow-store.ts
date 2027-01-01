@@ -1,5 +1,35 @@
 import { buildWorkflow, type WorkflowInput, type WorkflowStep } from "./workflow";
 
+export type WorkflowAction =
+  | { type: "agent.register"; criterion: string; name: string; role: string; capabilities: string[] }
+  | { type: "agent.set_status"; criterion: string; agentId: string; status: "registered" | "disabled" }
+  | { type: "task.enqueue"; criterion: string; title: string; description: string; role: string; assignedAgentId?: string; dependencies: string[] }
+  | { type: "task.cancel"; criterion: string; taskId: string };
+
+export type PersistedWorkflowInput = WorkflowInput & { actions?: WorkflowAction[] };
+export type WorkflowActionStatus = "queued" | "running" | "succeeded" | "failed";
+export type WorkflowActionRecord = {
+  id: string;
+  ordinal: number;
+  criterion: string;
+  input: WorkflowAction;
+  status: WorkflowActionStatus;
+  attemptCount: number;
+  result: unknown;
+  leaseExpiresAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export function workflowActionRiskLevel(action: WorkflowAction): WorkflowInput["riskLevel"] {
+  switch (action.type) {
+    case "agent.register": return "low";
+    case "task.enqueue": return "medium";
+    case "agent.set_status":
+    case "task.cancel": return "high";
+  }
+}
+
 export type PersistedWorkflowStatus =
   | "draft"
   | "awaiting_approval"
@@ -62,7 +92,7 @@ export type WorkflowApproval = {
 };
 
 export type WorkflowPlanSnapshot = {
-  input: WorkflowInput;
+  input: PersistedWorkflowInput;
   steps: WorkflowStep[];
 };
 
@@ -72,6 +102,7 @@ export type WorkflowDetail = {
   events: WorkflowEvent[];
   evidence: WorkflowEvidence[];
   approvals: WorkflowApproval[];
+  actions: WorkflowActionRecord[];
   requiresHumanApproval: boolean;
 };
 
@@ -90,6 +121,12 @@ type EvidenceRow = {
   id: string; workflow_id: string; criterion: string; summary: string;
   source_reference: string; method: WorkflowEvidence["method"]; independent: number;
   submitted_by: string; created_at: number; idempotency_key: string | null; request_hash: string | null;
+};
+type WorkflowActionRow = {
+  id: string; owner_id: string; workflow_id: string; ordinal: number; action_type: WorkflowAction["type"];
+  criterion: string; input_json: string; input_hash: string; status: WorkflowActionStatus;
+  result_json: string | null; attempt_count: number; lease_expires_at: number | null;
+  created_at: number; updated_at: number;
 };
 type ApprovalRow = {
   id: string; workflow_id: string; workflow_version: number; action_hash: string;
@@ -129,6 +166,15 @@ function mapEvidence(row: EvidenceRow): WorkflowEvidence {
     id: row.id, workflowId: row.workflow_id, criterion: row.criterion, summary: row.summary,
     sourceReference: row.source_reference, method: row.method, independent: row.independent === 1,
     submittedBy: row.submitted_by, createdAt: row.created_at
+  };
+}
+function mapWorkflowAction(row: WorkflowActionRow): WorkflowActionRecord {
+  return {
+    id: row.id, ordinal: row.ordinal, criterion: row.criterion,
+    input: JSON.parse(row.input_json) as WorkflowAction, status: row.status,
+    attemptCount: row.attempt_count,
+    result: row.result_json ? JSON.parse(row.result_json) as unknown : null,
+    leaseExpiresAt: row.lease_expires_at, createdAt: row.created_at, updatedAt: row.updated_at
   };
 }
 function mapApproval(row: ApprovalRow): WorkflowApproval {
@@ -199,21 +245,43 @@ export class D1WorkflowStore {
 
   async create(
     ownerId: string,
-    input: WorkflowInput,
+    input: PersistedWorkflowInput,
     idempotencyKey: string
   ): Promise<{ workflow: WorkflowDetail; created: boolean; approvalToken?: string }> {
     if (!ownerId.trim()) throw new Error("Authenticated owner is required.");
     const key = idempotencyKey.trim();
     if (!key) throw new Error("Workflow idempotency key is required.");
-    const cleanInput: WorkflowInput = {
+    const cleanInput: PersistedWorkflowInput = {
       objective: input.objective.trim(),
       deliverable: input.deliverable.trim(),
       constraints: cleanUnique(input.constraints),
       acceptanceCriteria: cleanUnique(input.acceptanceCriteria),
-      riskLevel: input.riskLevel
+      riskLevel: input.riskLevel,
+      actions: (input.actions ?? []).map((action) => ({
+        ...action,
+        criterion: action.criterion.trim(),
+        ...(action.type === "agent.register" ? { name: action.name.trim(), role: action.role.trim(), capabilities: cleanUnique(action.capabilities) } : {}),
+        ...(action.type === "task.enqueue" ? { title: action.title.trim(), description: action.description.trim(), role: action.role.trim(), dependencies: cleanUnique(action.dependencies ?? []) } : {})
+      })) as WorkflowAction[]
     };
     if (!cleanInput.objective || !cleanInput.deliverable || cleanInput.acceptanceCriteria.length === 0) {
       throw new Error("Workflow objective, deliverable, and at least one acceptance criterion are required.");
+    }
+    if (cleanInput.actions.length > 50) throw new Error("A workflow may contain at most 50 executable Plugin actions.");
+    if (cleanInput.actions.length > 0) {
+      const actionCriteria = cleanInput.actions.map((action) => action.criterion);
+      if (actionCriteria.some((criterion) => !criterion) ||
+          new Set(actionCriteria).size !== actionCriteria.length ||
+          cleanInput.acceptanceCriteria.some((criterion) => !actionCriteria.includes(criterion)) ||
+          actionCriteria.some((criterion) => !cleanInput.acceptanceCriteria.includes(criterion))) {
+        throw new Error("Executable workflows require exactly one action for each acceptance criterion.");
+      }
+      const riskRank = { low: 0, medium: 1, high: 2, critical: 3 } as const;
+      for (const action of cleanInput.actions) {
+        if (riskRank[workflowActionRiskLevel(action)] > riskRank[cleanInput.riskLevel]) {
+          throw new Error(`Workflow risk ${cleanInput.riskLevel} is too low for action ${action.type}.`);
+        }
+      }
     }
     const plan: WorkflowPlanSnapshot = { input: cleanInput, steps: buildWorkflow(cleanInput) };
     const planJson = JSON.stringify(plan);
@@ -256,6 +324,14 @@ export class D1WorkflowStore {
         "INSERT INTO workflow_events (id, workflow_id, version, from_status, to_status, actor_id, reason, evidence_reference, idempotency_key, request_hash, created_at) VALUES (?, ?, 1, NULL, ?, ?, 'workflow_created', NULL, ?, ?, ?)"
       ).bind(crypto.randomUUID(), workflowId, status, ownerId, eventKey, requestHash, now)
     ];
+    for (const [ordinal, action] of cleanInput.actions.entries()) {
+      const actionId = crypto.randomUUID();
+      const actionInputJson = JSON.stringify(action);
+      const actionInputHash = await sha256(actionInputJson);
+      statements.push(this.db.prepare(
+        "INSERT INTO workflow_actions (id, owner_id, workflow_id, ordinal, action_type, criterion, input_json, input_hash, status, result_json, attempt_count, lease_token, lease_expires_at, idempotency_key, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', NULL, 0, NULL, NULL, ?, ?, ?)"
+      ).bind(actionId, ownerId, workflowId, ordinal, action.type, action.criterion, actionInputJson, actionInputHash, `workflow:${workflowId}:${ordinal}:${action.type}`, now, now));
+    }
     if (requiresHumanApproval) {
       statements.push(this.db.prepare(
         "INSERT INTO approvals (id, workflow_id, workflow_version, action_hash, requested_by, approver_id, decision, reason, created_at, expires_at, decided_at, approval_token_hash, browser_nonce_hash, browser_nonce_expires_at) VALUES (?, ?, 1, ?, 'postlain-plugin', NULL, 'pending', 'Human approval is required before execution.', ?, ?, NULL, ?, NULL, NULL)"
@@ -294,7 +370,7 @@ export class D1WorkflowStore {
   async get(ownerId: string, workflowId: string): Promise<WorkflowDetail> {
     if (!ownerId.trim()) throw new Error("Authenticated owner is required.");
     const row = await this.findWorkflow(ownerId, workflowId);
-    const [version, eventRows, evidenceRows, approvalRows] = await Promise.all([
+    const [version, eventRows, evidenceRows, approvalRows, actionRows] = await Promise.all([
       this.db.prepare(
         "SELECT plan_json FROM workflow_versions WHERE workflow_id = ? AND version = ? LIMIT 1"
       ).bind(workflowId, row.version).first<{ plan_json: string }>(),
@@ -306,7 +382,10 @@ export class D1WorkflowStore {
       ).bind(ownerId, workflowId).all<EvidenceRow>(),
       this.db.prepare(
         "SELECT id, workflow_id, workflow_version, action_hash, requested_by, approver_id, decision, reason, created_at, expires_at, decided_at FROM approvals WHERE workflow_id = ? ORDER BY created_at ASC LIMIT 50"
-      ).bind(workflowId).all<ApprovalRow>()
+      ).bind(workflowId).all<ApprovalRow>(),
+      this.db.prepare(
+        "SELECT id, owner_id, workflow_id, ordinal, action_type, criterion, input_json, input_hash, status, result_json, attempt_count, lease_expires_at, created_at, updated_at FROM workflow_actions WHERE owner_id = ? AND workflow_id = ? ORDER BY ordinal ASC LIMIT 50"
+      ).bind(ownerId, workflowId).all<WorkflowActionRow>()
     ]);
     if (!version) throw new Error("Workflow plan version was not found.");
     const plan = JSON.parse(version.plan_json) as WorkflowPlanSnapshot;
@@ -316,6 +395,7 @@ export class D1WorkflowStore {
       events: (eventRows.results ?? []).map(mapEvent),
       evidence: (evidenceRows.results ?? []).map(mapEvidence),
       approvals: (approvalRows.results ?? []).map(mapApproval),
+      actions: (actionRows.results ?? []).map(mapWorkflowAction),
       requiresHumanApproval: row.status === "awaiting_approval" && (row.risk_level === "high" || row.risk_level === "critical")
     };
   }
