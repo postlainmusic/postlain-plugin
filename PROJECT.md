@@ -109,3 +109,7 @@ Do not mark M4/M5 complete, claim 9.0/10, or describe Plugin as fully autonomous
 
 ## Additional deterministic engineering tools
 The MCP surface also exposes code-change planning, patch-boundary validation, failure classification, dependency graph review, reliability calculations, objective decomposition, verification gate review, cross-model output reconciliation, and human-gated improvement proposal drafting. These tools operate on caller-supplied data. They do not edit files, execute commands, fetch repositories, invoke external models, or perform autonomous improvement.
+
+
+## Persistent workflow lifecycle
+The Plugin now has a D1-backed workflow state machine with owner-scoped creation, idempotent transitions, audit events, evidence records, and completion checks against every acceptance criterion. High/critical workflows fail closed in `awaiting_approval`; no human approval UI or external action executor is claimed. The `executing` status is workflow progress metadata, not proof that an external action ran.

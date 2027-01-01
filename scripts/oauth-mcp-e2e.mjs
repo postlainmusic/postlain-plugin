@@ -230,7 +230,12 @@ const expected = [
   "postlain_task_enqueue",
   "postlain_task_list",
   "postlain_verification_gate",
+  "postlain_workflow_create",
+  "postlain_workflow_evidence_add",
+  "postlain_workflow_get",
+  "postlain_workflow_list",
   "postlain_workflow_plan",
+  "postlain_workflow_transition",
   "postlain_memory_remember",
   "postlain_memory_recall",
   "postlain_memory_forget"
@@ -460,6 +465,146 @@ try {
     assert.equal(payload.remoteAgentContacted, false, "agent status update overstated remote contact");
   }
 }
+
+
+  // Persistent workflow lifecycle with stable idempotency keys, evidence coverage, and high-risk hold.
+  const workflowInput = {
+    objective: "Verify persistent workflow lifecycle.",
+    deliverable: "A completed workflow with evidence for every acceptance criterion.",
+    constraints: ["Remain within POSTLAIN Plugin scope."],
+    acceptanceCriteria: ["Build succeeds", "Production E2E succeeds"],
+    riskLevel: "low",
+    idempotencyKey: "production-e2e-workflow-v1"
+  };
+  const workflowCreated = await rpc("tools/call", {
+    name: "postlain_workflow_create",
+    arguments: workflowInput
+  }, 60);
+  assert.notEqual(workflowCreated.isError, true, "workflow_create returned isError");
+  const workflowCreatedPayload = JSON.parse(workflowCreated.content.find((item) => item.type === "text")?.text || "{}");
+  const workflowId = workflowCreatedPayload.workflow?.workflow?.id;
+  assert.ok(workflowId, "workflow_create did not return a workflow id");
+  assert.equal(workflowCreatedPayload.workflow.workflow.riskLevel, "low");
+  assert.ok(["draft", "approved", "executing", "verifying", "completed"].includes(workflowCreatedPayload.workflow.workflow.status));
+
+  const workflowRetry = await rpc("tools/call", {
+    name: "postlain_workflow_create",
+    arguments: workflowInput
+  }, 61);
+  const workflowRetryPayload = JSON.parse(workflowRetry.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(workflowRetryPayload.workflow.workflow.id, workflowId, "workflow create retry returned a different workflow");
+  assert.equal(workflowRetryPayload.created, false, "workflow create retry was not idempotent");
+
+  const invalidCompletion = await rpc("tools/call", {
+    name: "postlain_workflow_transition",
+    arguments: {
+      workflowId,
+      expectedVersion: 1,
+      targetStatus: "completed",
+      reason: "This must fail before evidence is attached.",
+      idempotencyKey: "production-e2e-invalid-complete-v1"
+    }
+  }, 62);
+  assert.equal(invalidCompletion.isError, true, "workflow completed without required evidence");
+
+  for (const [targetStatus, reason, evidenceReference, idempotencyKey, requestId] of [
+    ["approved", "Low-risk workflow plan accepted.", undefined, "approve-v1", 63],
+    ["executing", "Workflow execution stage entered.", undefined, "execute-v1", 64],
+    ["verifying", "Execution receipt reference recorded.", "ci://postlain-plugin/workflow-e2e", "verify-v1", 65]
+  ]) {
+    const transitioned = await rpc("tools/call", {
+      name: "postlain_workflow_transition",
+      arguments: {
+        workflowId,
+        expectedVersion: 1,
+        targetStatus,
+        reason,
+        ...(evidenceReference ? { evidenceReference } : {}),
+        idempotencyKey
+      }
+    }, requestId);
+    assert.notEqual(transitioned.isError, true, "workflow transition to " + targetStatus + " failed");
+  }
+
+  for (const [criterion, idempotencyKey, requestId] of [
+    ["Build succeeds", "build-evidence-v1", 66],
+    ["Production E2E succeeds", "e2e-evidence-v1", 67]
+  ]) {
+    const evidence = await rpc("tools/call", {
+      name: "postlain_workflow_evidence_add",
+      arguments: {
+        workflowId,
+        criterion,
+        summary: "Verified by the production E2E workflow harness.",
+        sourceReference: "https://github.com/postlainmusic/postlain-plugin/actions",
+        method: "automated_test",
+        independent: false,
+        idempotencyKey
+      }
+    }, requestId);
+    assert.notEqual(evidence.isError, true, "workflow evidence add failed for " + criterion);
+  }
+
+  const completed = await rpc("tools/call", {
+    name: "postlain_workflow_transition",
+    arguments: {
+      workflowId,
+      expectedVersion: 1,
+      targetStatus: "completed",
+      reason: "All acceptance criteria have attached evidence records.",
+      idempotencyKey: "complete-v1"
+    }
+  }, 68);
+  assert.notEqual(completed.isError, true, "workflow completion failed");
+  const completedPayload = JSON.parse(completed.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(completedPayload.workflow.workflow.status, "completed");
+  assert.equal(completedPayload.externalActionExecuted, false);
+
+  const workflowDetail = await rpc("tools/call", {
+    name: "postlain_workflow_get",
+    arguments: { workflowId }
+  }, 69);
+  const workflowDetailPayload = JSON.parse(workflowDetail.content.find((item) => item.type === "text")?.text || "{}");
+  assert.equal(workflowDetailPayload.workflow.status, "completed");
+  assert.equal(workflowDetailPayload.evidence.length, 2);
+
+  const workflowList = await rpc("tools/call", {
+    name: "postlain_workflow_list",
+    arguments: { limit: 100 }
+  }, 70);
+  const workflowListPayload = JSON.parse(workflowList.content.find((item) => item.type === "text")?.text || "{}");
+  assert.ok(workflowListPayload.workflows.some((item) => item.id === workflowId));
+
+  const highRiskWorkflow = await rpc("tools/call", {
+    name: "postlain_workflow_create",
+    arguments: {
+      objective: "Verify high-risk workflow approval hold.",
+      deliverable: "A pending human approval record.",
+      constraints: [],
+      acceptanceCriteria: ["Human approval is required"],
+      riskLevel: "critical",
+      idempotencyKey: "production-e2e-high-risk-v1"
+    }
+  }, 71);
+  assert.notEqual(highRiskWorkflow.isError, true);
+  const highRiskPayload = JSON.parse(highRiskWorkflow.content.find((item) => item.type === "text")?.text || "{}");
+  const highRiskId = highRiskPayload.workflow?.workflow?.id;
+  assert.ok(highRiskId);
+  assert.ok(["awaiting_approval", "cancelled"].includes(highRiskPayload.workflow.workflow.status));
+  assert.equal(highRiskPayload.workflow.requiresHumanApproval, highRiskPayload.workflow.workflow.status === "awaiting_approval");
+  assert.ok(["pending", "revoked"].includes(highRiskPayload.workflow.approvals?.[0]?.decision));
+
+  const highRiskCancel = await rpc("tools/call", {
+    name: "postlain_workflow_transition",
+    arguments: {
+      workflowId: highRiskId,
+      expectedVersion: 1,
+      targetStatus: "cancelled",
+      reason: "E2E cleanup of the pending high-risk workflow.",
+      idempotencyKey: "cancel-pending-v1"
+    }
+  }, 72);
+  assert.notEqual(highRiskCancel.isError, true);
 
 const research = await rpc("tools/call", {
   name: "postlain_research_search",

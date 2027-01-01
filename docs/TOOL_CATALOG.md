@@ -122,3 +122,12 @@ Keep tool names and schemas backward-compatible where possible. If a breaking ch
 - `postlain_improvement_propose`: drafts an evidence-backed proposal pending human approval; it is not persisted and does not modify code.
 
 These tools expose deterministic engineering helpers as MCP capabilities. They are planning/review functions, not autonomous code execution or external tool execution.
+
+
+## Persistent workflow lifecycle
+- `postlain_workflow_create`: persist a versioned owner-scoped plan with idempotent creation and an initial audit event.
+- `postlain_workflow_get` / `postlain_workflow_list`: read workflow state, plan versions, lifecycle events, evidence, and approval state.
+- `postlain_workflow_transition`: apply owner-scoped idempotent transitions with optimistic status checks. Verification requires an execution receipt reference; completion requires evidence coverage for every acceptance criterion.
+- `postlain_workflow_evidence_add`: attach idempotent evidence records to a workflow in verification.
+- High/critical workflows are persisted in `awaiting_approval` with a pending approval record. They cannot advance to execution because a separate human approval surface is not yet implemented.
+- Workflow lifecycle state is durable, but entering the `executing` stage does not execute external actions. Evidence references are caller-supplied and not independently authenticated.

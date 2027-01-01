@@ -90,3 +90,12 @@ The 700-task benchmark is a target, not a completed measured suite. No 9/10 scor
 - `postlain_improvement_propose`: non-persisted proposal that remains pending human approval.
 
 These are deterministic review/planning tools. They do not edit repositories, execute commands, invoke external models, or dispatch agents.
+
+
+### Persistent workflows
+- `postlain_workflow_create`: save a versioned workflow plan and initial audit event.
+- `postlain_workflow_get` / `postlain_workflow_list`: inspect persisted plans, state transitions, evidence, and approval records.
+- `postlain_workflow_transition`: advance through draft, approved, executing, verifying, and completed with idempotency and state checks.
+- `postlain_workflow_evidence_add`: attach evidence to acceptance criteria before completion.
+
+High/critical workflows remain in `awaiting_approval` until a dedicated human approval surface exists. The `executing` state records workflow progress only; it does not execute external actions.

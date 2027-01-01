@@ -288,7 +288,7 @@ export class D1WorkflowStore {
       events: (eventRows.results ?? []).map(mapEvent),
       evidence: (evidenceRows.results ?? []).map(mapEvidence),
       approvals: (approvalRows.results ?? []).map(mapApproval),
-      requiresHumanApproval: row.risk_level === "high" || row.risk_level === "critical"
+      requiresHumanApproval: row.status === "awaiting_approval" && (row.risk_level === "high" || row.risk_level === "critical")
     };
   }
 
@@ -348,7 +348,7 @@ export class D1WorkflowStore {
 
     const now = Date.now();
     const stage = workflowStageForStatus(input.targetStatus);
-    const results = await this.db.batch([
+    const statements = [
       this.db.prepare(
         "UPDATE workflows SET status = ?, current_stage = ?, updated_at = ? WHERE owner_id = ? AND id = ? AND version = ? AND status = ?"
       ).bind(input.targetStatus, stage, now, ownerId, input.workflowId, input.expectedVersion, current.status),
@@ -358,7 +358,13 @@ export class D1WorkflowStore {
       this.db.prepare(
         "INSERT INTO audit_events (id, actor_id, action, resource_type, resource_id, input_hash, outcome, created_at) SELECT ?, ?, 'workflow.transition', 'workflow', ?, ?, 'success', ? WHERE changes() > 0"
       ).bind(crypto.randomUUID(), ownerId, input.workflowId, requestHash, now)
-    ]);
+    ];
+    if (current.status === "awaiting_approval" && (input.targetStatus === "blocked" || input.targetStatus === "cancelled")) {
+      statements.push(this.db.prepare(
+        "UPDATE approvals SET decision = 'revoked', reason = ?, decided_at = ? WHERE workflow_id = ? AND workflow_version = ? AND decision = 'pending'"
+      ).bind(reason, now, input.workflowId, current.version));
+    }
+    const results = await this.db.batch(statements);
     const changed = Number(results[0]?.meta?.changes ?? 0) > 0;
     if (!changed) {
       const raced = await this.findEvent(ownerId, eventKey);
@@ -390,13 +396,6 @@ export class D1WorkflowStore {
     if (!criterion || !summary || !sourceReference || !key) {
       throw new Error("Evidence criterion, summary, source reference, and idempotency key are required.");
     }
-    const detail = await this.get(ownerId, input.workflowId);
-    if (detail.workflow.status !== "verifying") {
-      throw new Error("Evidence can only be attached while the workflow is verifying.");
-    }
-    if (!detail.plan.input.acceptanceCriteria.includes(criterion)) {
-      throw new Error("Evidence criterion does not match a workflow acceptance criterion.");
-    }
     const eventKey = `workflow:evidence:${ownerId}:${input.workflowId}:${key}`;
     const requestHash = await sha256(JSON.stringify({
       workflowId: input.workflowId, criterion, summary, sourceReference,
@@ -408,6 +407,13 @@ export class D1WorkflowStore {
         throw new Error("Evidence idempotency key was reused with different parameters.");
       }
       return { evidence: mapEvidence(existing), created: false };
+    }
+    const detail = await this.get(ownerId, input.workflowId);
+    if (detail.workflow.status !== "verifying") {
+      throw new Error("Evidence can only be attached while the workflow is verifying.");
+    }
+    if (!detail.plan.input.acceptanceCriteria.includes(criterion)) {
+      throw new Error("Evidence criterion does not match a workflow acceptance criterion.");
     }
     const now = Date.now();
     const evidenceId = crypto.randomUUID();

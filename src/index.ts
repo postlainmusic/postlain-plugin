@@ -14,6 +14,7 @@ import { D1MemoryStore } from "./core/memory-store";
 import { D1AgentTaskStore } from "./core/agent-task-store";
 import { resolveMemoryOwnerId } from "./auth/memory-identity";
 import { OwnerAuthorizationHandler } from "./auth/owner";
+import { D1WorkflowStore } from "./core/workflow-store";
 
 import { planCodeChange, validatePatchBoundaries } from "./core/coding";
 import { buildDebugPlan } from "./core/debugging";
@@ -88,13 +89,15 @@ function createServer() {
           "Objective decomposition, weighted option ranking, and constraint satisfaction",
           "Build/test evidence and regression verification gate evaluation",
           "Cross-model output reconciliation with explicit independent-verification warning",
-          "Human-gated improvement proposal drafting without autonomous code changes"
+          "Human-gated improvement proposal drafting without autonomous code changes",
+          "Persistent owner-scoped workflow state, idempotent lifecycle transitions, and evidence coverage checks"
         ],
         not_operational_yet: [
           "Independent full-text claim verification and publisher authentication",
           "External tool execution",
           "Live agent-to-agent dispatch and remote execution",
-          "POSTLAIN Office integration"
+          "POSTLAIN Office integration",
+          "Dedicated human approval surface for high/critical workflow actions"
         ],
         security_posture:
           "Memory operations derive the owner identity from the verified OAuth authorization props. The owner id is never accepted from tool input. Memory rows are owner-scoped; restricted memories are excluded from recall unless explicitly requested.",
@@ -634,6 +637,116 @@ function createServer() {
   if (ownerId) {
     const memoryStore = new D1MemoryStore((env as unknown as Env).MEMORY_DB);
     const agentTaskStore = new D1AgentTaskStore((env as unknown as Env).MEMORY_DB);
+
+    const workflowStore = new D1WorkflowStore((env as unknown as Env).MEMORY_DB);
+
+    server.registerTool(
+      "postlain_workflow_create",
+      {
+        scopeChallenge: requireWriteScope,
+        title: "Create Persistent Workflow",
+        description: "Persist a versioned owner-scoped workflow plan with an idempotent creation event. High/critical risk plans remain awaiting human approval and cannot advance to execution through this tool surface. No external action is executed.",
+        inputSchema: z.object({
+          objective: z.string().trim().min(1).max(4000),
+          deliverable: z.string().trim().min(1).max(4000),
+          constraints: z.array(z.string().trim().min(1).max(1000)).max(100).default([]),
+          acceptanceCriteria: z.array(z.string().trim().min(1).max(1000)).min(1).max(100),
+          riskLevel: RiskLevel,
+          idempotencyKey: z.string().trim().min(1).max(128)
+        })
+      },
+      async ({ idempotencyKey, ...input }) => {
+        const result = await workflowStore.create(ownerId, input, idempotencyKey);
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+          structuredContent: result
+        };
+      }
+    );
+
+    server.registerTool(
+      "postlain_workflow_get",
+      {
+        scopeChallenge: requireReadScope,
+        title: "Get Persistent Workflow",
+        description: "Read an owner-scoped workflow, its frozen plan, lifecycle events, evidence records, and pending approval state.",
+        inputSchema: z.object({ workflowId: z.string().trim().min(1).max(128) })
+      },
+      async ({ workflowId }) => {
+        const result = await workflowStore.get(ownerId, workflowId);
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+          structuredContent: result
+        };
+      }
+    );
+
+    server.registerTool(
+      "postlain_workflow_list",
+      {
+        scopeChallenge: requireReadScope,
+        title: "List Persistent Workflows",
+        description: "List recent owner-scoped workflow records without exposing another owner's data.",
+        inputSchema: z.object({ limit: z.number().int().min(1).max(100).default(50) })
+      },
+      async ({ limit }) => {
+        const result = { workflows: await workflowStore.list(ownerId, limit) };
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+          structuredContent: result
+        };
+      }
+    );
+
+    server.registerTool(
+      "postlain_workflow_transition",
+      {
+        scopeChallenge: requireWriteScope,
+        title: "Advance Persistent Workflow",
+        description: "Apply an owner-scoped, idempotent workflow state transition. Entering verification requires an execution receipt reference; completion requires evidence for every acceptance criterion. High/critical approval remains fail-closed because a separate human approval surface is not yet implemented.",
+        inputSchema: z.object({
+          workflowId: z.string().trim().min(1).max(128),
+          expectedVersion: z.number().int().min(1),
+          targetStatus: z.enum(["approved", "executing", "verifying", "completed", "blocked", "cancelled", "draft"]),
+          reason: z.string().trim().min(1).max(2000),
+          evidenceReference: z.string().trim().min(1).max(2000).optional(),
+          idempotencyKey: z.string().trim().min(1).max(128)
+        })
+      },
+      async (input) => {
+        const result = await workflowStore.transition(ownerId, input);
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify({ ...result, externalActionExecuted: false }, null, 2) }],
+          structuredContent: { ...result, externalActionExecuted: false }
+        };
+      }
+    );
+
+    server.registerTool(
+      "postlain_workflow_evidence_add",
+      {
+        scopeChallenge: requireWriteScope,
+        title: "Attach Workflow Evidence",
+        description: "Attach an owner-scoped evidence record to a workflow in verification. Evidence references are caller-supplied and are not independently authenticated by this operation.",
+        inputSchema: z.object({
+          workflowId: z.string().trim().min(1).max(128),
+          criterion: z.string().trim().min(1).max(1000),
+          summary: z.string().trim().min(1).max(2000),
+          sourceReference: z.string().trim().min(1).max(2000),
+          method: z.enum(["automated_test", "manual_inspection", "external_confirmation", "other"]),
+          independent: z.boolean().default(false),
+          idempotencyKey: z.string().trim().min(1).max(128)
+        })
+      },
+      async (input) => {
+        const result = await workflowStore.addEvidence(ownerId, input);
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
+          structuredContent: result
+        };
+      }
+    );
+
 
     server.registerTool(
       "postlain_agent_register",
