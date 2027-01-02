@@ -136,7 +136,7 @@ test("GET /.well-known/postlain-app.json returns canonical public app metadata",
   assert.equal(body.developer, "POSTLAIN");
   assert.equal(body.websiteUrl, "https://postlain.com");
   assert.equal(body.mcpEndpoint, "https://mcp.postlain.com/mcp");
-  assert.equal(body.iconUrl, "https://mcp.postlain.com/assets/postlain-icon.png");
+  assert.equal(body.iconUrl, "https://mcp.postlain.com/assets/postlain-icon.png?v=0.1.0");
   assert.equal(body.serverVersion, "0.1.0");
   assert.equal(body.releaseChannel, "production");
 });
