@@ -65,7 +65,12 @@ function createServer() {
     title: POSTLAIN_APP_METADATA.title,
     description: POSTLAIN_APP_METADATA.description,
     version: POSTLAIN_APP_METADATA.serverVersion,
-    websiteUrl: POSTLAIN_APP_METADATA.websiteUrl
+    websiteUrl: POSTLAIN_APP_METADATA.websiteUrl,
+    icons: [{
+      src: POSTLAIN_APP_METADATA.iconUrl,
+      mimeType: "image/png",
+      sizes: ["128x128"]
+    }]
   });
 
   server.registerTool(
