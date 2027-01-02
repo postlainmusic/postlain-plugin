@@ -194,6 +194,27 @@ const readTokens = await authorizeClient(client.client_id, ["mcp:read"]);
 const cimdTokens = await authorizeClient(CIMD_CLIENT_ID, ["mcp:read", "mcp:write"]);
 accessToken = cimdTokens.access_token;
 
+// Verify refresh_token rotation/exchange yields a working access token for MCP calls.
+const refreshResponse = await request(BASE + "/oauth/token", {
+  method: "POST",
+  headers: { "content-type": "application/x-www-form-urlencoded" },
+  body: new URLSearchParams({
+    grant_type: "refresh_token",
+    client_id: client.client_id,
+    refresh_token: readTokens.refresh_token,
+    resource: RESOURCE
+  })
+});
+expectStatus(refreshResponse, 200, "refresh token exchange");
+const refreshedTokens = await refreshResponse.json();
+assert.ok(refreshedTokens.access_token, "Refresh response missing access_token");
+assert.equal(refreshedTokens.token_type?.toLowerCase(), "bearer");
+const previousAccessToken = accessToken;
+accessToken = refreshedTokens.access_token;
+const refreshedToolList = await modernRpc("tools/list", {}, 2000);
+assert.ok(refreshedToolList.tools?.some((tool) => tool.name === "postlain_capabilities"), "refreshed token tools/list omitted POSTLAIN capabilities");
+accessToken = previousAccessToken;
+
 // MCP 2026-07-28 stateless discovery and tool round-trip through a CIMD-authenticated client.
 const modernDiscovery = await modernRpc("server/discover", {}, 2001);
 assert.ok(modernDiscovery.supportedVersions?.includes("2026-07-28"), "server/discover omitted MCP 2026-07-28");

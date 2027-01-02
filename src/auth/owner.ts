@@ -294,7 +294,7 @@ function protectedResourceMetadata(request: Request, env: AuthEnv): Response {
       resource: rawResource,
       authorization_servers: [parsed.origin],
       bearer_methods_supported: ["header"],
-      scopes_supported: ["mcp:read"]
+      scopes_supported: ["mcp:read", "mcp:write"]
     },
     { status: 200, headers: { ...corsHeaders, "cache-control": "public, max-age=300" } }
   );

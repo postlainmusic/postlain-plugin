@@ -267,7 +267,7 @@ test("GET /.well-known/oauth-protected-resource returns RFC 9728 metadata", asyn
     resource: mcpResource,
     authorization_servers: [BASE_URL],
     bearer_methods_supported: ["header"],
-    scopes_supported: ["mcp:read"]
+    scopes_supported: ["mcp:read", "mcp:write"]
   });
 });
 
