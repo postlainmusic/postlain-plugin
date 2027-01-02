@@ -2,6 +2,7 @@ import {
   type AuthRequest,
   type OAuthHelpers
 } from "@cloudflare/workers-oauth-provider";
+import { getPublicAppMetadata } from "../app-metadata";
 
 type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers; OAUTH_KV?: KVNamespace; MEMORY_DB?: D1Database; MCP_RESOURCE?: string };
 
@@ -304,6 +305,11 @@ export const OwnerAuthorizationHandler = {
     const url = new URL(request.url);
     if (url.pathname === "/.well-known/oauth-protected-resource" && (request.method === "GET" || request.method === "OPTIONS")) {
       return protectedResourceMetadata(request, env);
+    }
+    if (url.pathname === "/.well-known/postlain-app.json" && request.method === "GET") {
+      return Response.json(getPublicAppMetadata(), {
+        headers: { "cache-control": "public, max-age=60, stale-while-revalidate=300" }
+      });
     }
     if (url.pathname === "/authorize" && request.method === "GET") return begin(request, env);
     if (url.pathname === "/authorize" && request.method === "POST") return decide(request, env);
