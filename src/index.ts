@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { POSTLAIN_APP_METADATA } from "./app-metadata";
 import OAuthProvider, { type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
@@ -60,8 +61,11 @@ const requireWriteScope = requireScopeSet(
 
 function createServer() {
   const server = new McpServer({
-    name: "postlain-plugin",
-    version: "0.1.0"
+    name: POSTLAIN_APP_METADATA.id,
+    title: POSTLAIN_APP_METADATA.title,
+    description: POSTLAIN_APP_METADATA.description,
+    version: POSTLAIN_APP_METADATA.serverVersion,
+    websiteUrl: POSTLAIN_APP_METADATA.websiteUrl
   });
 
   server.registerTool(
@@ -75,9 +79,9 @@ function createServer() {
     },
     async (_input) => {
       const result = {
-        product: "POSTLAIN Plugin",
-        version: "0.1.0",
-        status: "pre-release",
+        product: POSTLAIN_APP_METADATA.title,
+        version: POSTLAIN_APP_METADATA.serverVersion,
+        status: POSTLAIN_APP_METADATA.releaseChannel,
         connector: {
           endpoint: (env as unknown as Env).MCP_RESOURCE,
           transport: "MCP Streamable HTTP",
