@@ -67,6 +67,14 @@ Action records are owner-scoped and use leases, bounded retries, durable receipt
 
 Direct platform API operations are bounded by the configured token's permissions. There is no application-level repository allowlist, branch allowlist, account-path restriction, or per-mutation confirmation gate. Keep connected tokens private and scoped according to the owner's intended access.
 
+## Browser inspection (Cloudflare Browser Rendering)
+
+- `page_inspect_runtime`: opens an HTTPS URL at a desktop (`1440×900`) or mobile (`390×844`) viewport to capture console errors, page errors, failed network requests, document metrics, and optional bounded rendered HTML.
+- `page_audit_motion`: captures up to 4 timeline (ms) or scroll (%) checkpoints with `document.getAnimations()` snapshots, fixed/sticky overlay coverage checks, and compressed JPEG frames.
+- `page_extract_design`: extracts rendered `:root` CSS variables, fonts, typography scale, color palette, surface effects, and grid/flex layout containers, with an optional compressed JPEG screenshot.
+
+All three tools are read-only (`mcp:read`), enforce HTTPS-only SSRF guards and hard timeouts, close the browser in `finally`, and fail closed as `unavailable` until the `MYBROWSER` binding is enabled and deployed on Cloudflare. Rendered DOM, tokens, and screenshots are untrusted web data.
+
 ## Deterministic engineering and reliability
 
 - `postlain_code_change_plan`: contract-first code-change planning.

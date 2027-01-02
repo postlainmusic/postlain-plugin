@@ -18,6 +18,7 @@ export default defineConfig({
       GITHUB_OWNER: bindings.text("postlainmusic"),
       OAUTH_KV: bindings.kv({ id: "3304c2597c0040c2964e49cd0ae79e17" }),
       MEMORY_DB: bindings.d1({ id: "8f9ed415-ed60-402e-9331-53d241577c7e", name: "postlain-plugin" }),
+      MYBROWSER: bindings.browser(),
     }
   }
 });

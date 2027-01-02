@@ -28,11 +28,13 @@ import { decomposeObjective, rankOptions, validateConstraintSatisfaction } from 
 import { evaluateVerificationGate } from "./core/verification";
 import { selectModelTier, reconcileModelOutputs } from "./core/cross-model";
 import { proposeImprovement } from "./core/self-improvement";
+import { inspectPageRuntime, auditPageMotion, extractPageDesign, type BrowserEnv } from "./core/browser";
 
 
 type Env = {
   OAUTH_KV: KVNamespace;
   MEMORY_DB: D1Database;
+  MYBROWSER?: unknown;
   FIRECRAWL_API_KEY?: string;
   GITHUB_TOKEN?: string;
   CF_API_TOKEN?: string;
@@ -128,7 +130,8 @@ function createServer() {
           "Persistent owner-scoped workflow state, idempotent lifecycle transitions, and evidence coverage checks",
           "One-time browser-bound human approval links for high/critical workflows",
           "Approved workflow execution for internal agent/task actions, token-authorized GitHub/Cloudflare reads, and idempotent GitHub multi-file commits with durable receipts",
-          "Full token-authorized GitHub and Cloudflare APIs, multi-owner and multi-branch batch commits, CI run summaries, Pages deployment audits, and R2 metadata checks"
+          "Full token-authorized GitHub and Cloudflare APIs, multi-owner and multi-branch batch commits, CI run summaries, Pages deployment audits, and R2 metadata checks",
+          "Read-only Cloudflare Browser Rendering tools (page_inspect_runtime, page_audit_motion, page_extract_design) when MYBROWSER binding is configured; fail closed as unavailable otherwise"
         ],
         not_operational_yet: [
           "Semantic claim entailment verification and publisher authentication",
