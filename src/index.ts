@@ -1230,7 +1230,7 @@ const oauthProvider = new OAuthProvider<Env>({
   tokenEndpoint: "/oauth/token",
   clientRegistrationEndpoint: "/oauth/register",
   scopesSupported: ["mcp:read", "mcp:write"],
-  requiredScopes: ["mcp:read"],
+  requiredScopes: ["mcp:read", "mcp:write"],
   accessTokenTTL: 31_536_000,
   refreshTokenTTL: undefined,
   clientRegistrationTTL: undefined,
