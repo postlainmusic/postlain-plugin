@@ -5,7 +5,7 @@
 ## Published surfaces
 
 - `/.well-known/postlain-app.json`: public app metadata for release tooling and clients.
-- `/assets/postlain-icon.png`: immutable, versioned-in-deployment PNG brand asset.
+- `/assets/postlain-icon.png`: immutable PNG brand asset. Its URL includes the server version so each approved icon release gets a fresh cache key.
 - MCP `initialize.serverInfo`: app name, title, description, server version, website, and icon reference.
 - `postlain_capabilities`: product name, version, and release channel.
 
