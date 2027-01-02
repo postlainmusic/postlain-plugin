@@ -94,4 +94,4 @@ The benchmark target is 700 tasks: 100 reasoning, 200 coding/debugging, 100 rese
 - Never commit secrets.
 - Do not claim a capability is live without direct verification evidence.
 
-See [Product Scope](docs/PRODUCT_SCOPE.md), [Tool Catalog](docs/TOOL_CATALOG.md), [Security](docs/SECURITY.md), [Universal AI Connector](docs/UNIVERSAL_AI_CONNECTOR.md), and [Benchmark Protocol](docs/BENCHMARK_PROTOCOL.md).
+See [App Metadata](docs/APP_METADATA.md), [Product Scope](docs/PRODUCT_SCOPE.md), [Tool Catalog](docs/TOOL_CATALOG.md), [Security](docs/SECURITY.md), [Universal AI Connector](docs/UNIVERSAL_AI_CONNECTOR.md), and [Benchmark Protocol](docs/BENCHMARK_PROTOCOL.md).
