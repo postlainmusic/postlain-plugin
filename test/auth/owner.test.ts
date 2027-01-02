@@ -96,6 +96,39 @@ test("GET /health returns ok JSON", async () => {
   assert.deepEqual(await res.json(), { service: "postlain-plugin", status: "ok" });
 });
 
+test("GET /.well-known/postlain-app.json returns canonical public app metadata", async () => {
+  const res = await OwnerAuthorizationHandler.fetch(
+    new Request(BASE_URL + "/.well-known/postlain-app.json"),
+    {}
+  );
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") ?? "", /application\/json/i);
+  assert.match(res.headers.get("cache-control") ?? "", /max-age=60/);
+  const body = await res.json() as {
+    id: string;
+    name: string;
+    title: string;
+    description: string;
+    developer: string;
+    websiteUrl: string;
+    mcpEndpoint: string;
+    serverVersion: string;
+    releaseChannel: string;
+    branding: { icon: string | null; iconStatus: string };
+  };
+  assert.equal(body.id, "postlain-plugin");
+  assert.equal(body.name, "POSTLAIN");
+  assert.equal(body.title, "POSTLAIN");
+  assert.match(body.description, /POSTLAIN/);
+  assert.equal(body.developer, "POSTLAIN");
+  assert.equal(body.websiteUrl, "https://postlain.com");
+  assert.equal(body.mcpEndpoint, "https://mcp.postlain.com/mcp");
+  assert.equal(body.serverVersion, "0.1.0");
+  assert.equal(body.releaseChannel, "production");
+  assert.equal(body.branding.icon, null);
+  assert.equal(body.branding.iconStatus, "pending-verified-brand-asset");
+});
+
 test("unknown route returns 404", async () => {
   const res = await OwnerAuthorizationHandler.fetch(new Request(BASE_URL + "/missing"), {});
   assert.equal(res.status, 404);
