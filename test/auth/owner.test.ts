@@ -208,3 +208,105 @@ test("consent recovery never renders a cross-origin URL", async () => {
   assert.doesNotMatch(diagnostic, /attacker\.example/);
   assert.doesNotMatch(diagnostic, /Open connection in browser/);
 });
+
+test("GET /.well-known/oauth-protected-resource returns RFC 9728 metadata", async () => {
+  const mcpResource = BASE_URL + "/mcp";
+  const res = await OwnerAuthorizationHandler.fetch(
+    new Request(BASE_URL + "/.well-known/oauth-protected-resource"),
+    { MCP_RESOURCE: mcpResource }
+  );
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "public, max-age=300");
+  assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  assert.deepEqual(await res.json(), {
+    resource: mcpResource,
+    authorization_servers: [BASE_URL],
+    bearer_methods_supported: ["header"],
+    scopes_supported: ["mcp:read"]
+  });
+});
+
+test("OPTIONS /.well-known/oauth-protected-resource returns CORS preflight", async () => {
+  const res = await OwnerAuthorizationHandler.fetch(
+    new Request(BASE_URL + "/.well-known/oauth-protected-resource", { method: "OPTIONS" }),
+    {}
+  );
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get("access-control-allow-origin"), "*");
+});
+
+test("GET /.well-known/oauth-protected-resource fails closed when MCP_RESOURCE is missing or invalid", async () => {
+  for (const env of [{}, { MCP_RESOURCE: "" }, { MCP_RESOURCE: "not-a-url" }, { MCP_RESOURCE: "ftp://example.com/mcp" }]) {
+    const res = await OwnerAuthorizationHandler.fetch(
+      new Request(BASE_URL + "/.well-known/oauth-protected-resource"),
+      env
+    );
+    assert.equal(res.status, 500);
+    const body = await res.json() as { error: string };
+    assert.equal(body.error, "server_error");
+  }
+});
+
+test("consent page CSP form-action allows ChatGPT, Gemini, Antigravity, Claude, and loopback origins", async () => {
+  const oauth = createOAuth();
+  const res = await OwnerAuthorizationHandler.fetch(
+    new Request(BASE_URL + "/authorize"),
+    { OAUTH_PROVIDER: oauth }
+  );
+  assert.equal(res.status, 200);
+  const csp = res.headers.get("content-security-policy") ?? "";
+  for (const expected of [
+    "form-action 'self'",
+    "https://chatgpt.com",
+    "https://*.openai.com",
+    "https://oauth-redirect.googleusercontent.com",
+    "https://oauth-redirect-sandbox.googleusercontent.com",
+    "https://oauth-redirect-test.googleusercontent.com",
+    "https://antigravity.google",
+    "https://claude.ai",
+    "http://127.0.0.1:*",
+    "http://localhost:*"
+  ]) {
+    assert.ok(csp.includes(expected), "Expected CSP to include " + expected + ", got: " + csp);
+  }
+});
+
+test("consent page CSP dynamically adds safe https redirectUri origin and rejects unsafe schemes", async () => {
+  const baseOAuth = createOAuth();
+  const customOAuth = {
+    ...baseOAuth,
+    async parseAuthRequest() {
+      return {
+        responseType: "code",
+        clientId: "client-custom",
+        redirectUri: "https://custom-client.example/oauth/cb",
+        scope: ["mcp:read"],
+        state: "s"
+      } as AuthRequest;
+    }
+  } as unknown as OAuthHelpers;
+  const okRes = await OwnerAuthorizationHandler.fetch(
+    new Request(BASE_URL + "/authorize"),
+    { OAUTH_PROVIDER: customOAuth }
+  );
+  assert.ok((okRes.headers.get("content-security-policy") ?? "").includes("https://custom-client.example"));
+
+  const unsafeOAuth = {
+    ...baseOAuth,
+    async parseAuthRequest() {
+      return {
+        responseType: "code",
+        clientId: "client-bad",
+        redirectUri: "javascript:alert(1)",
+        scope: ["mcp:read"],
+        state: "s"
+      } as AuthRequest;
+    }
+  } as unknown as OAuthHelpers;
+  const badRes = await OwnerAuthorizationHandler.fetch(
+    new Request(BASE_URL + "/authorize"),
+    { OAUTH_PROVIDER: unsafeOAuth }
+  );
+  assert.ok(!(badRes.headers.get("content-security-policy") ?? "").includes("javascript:"));
+});
+

@@ -3,7 +3,7 @@ import {
   type OAuthHelpers
 } from "@cloudflare/workers-oauth-provider";
 
-type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers; OAUTH_KV?: KVNamespace; MEMORY_DB?: D1Database };
+type AuthEnv = { OAUTH_PROVIDER?: OAuthHelpers; OAUTH_KV?: KVNamespace; MEMORY_DB?: D1Database; MCP_RESOURCE?: string };
 
 async function consentDiagnostics(request: Request, handle: string, env: AuthEnv) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(handle));
@@ -24,19 +24,58 @@ async function consentDiagnostics(request: Request, handle: string, env: AuthEnv
   };
 }
 
+const ALLOWED_FORM_ACTION_ORIGINS = [
+  "'self'",
+  "https://chatgpt.com",
+  "https://*.openai.com",
+  "https://oauth-redirect.googleusercontent.com",
+  "https://oauth-redirect-sandbox.googleusercontent.com",
+  "https://oauth-redirect-test.googleusercontent.com",
+  "https://antigravity.google",
+  "https://claude.ai",
+  "http://127.0.0.1:*",
+  "http://localhost:*"
+];
+
+function safeRedirectOrigin(redirectUri?: string): string | undefined {
+  if (!redirectUri) return undefined;
+  try {
+    const parsed = new URL(redirectUri);
+    if (parsed.protocol === "https:") return parsed.origin;
+    if (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost" || parsed.hostname === "[::1]")
+    ) {
+      return parsed.origin;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function buildContentSecurityPolicy(redirectUri?: string, nonce?: string): string {
+  const formActions = [...ALLOWED_FORM_ACTION_ORIGINS];
+  const dynamicOrigin = safeRedirectOrigin(redirectUri);
+  if (dynamicOrigin && !formActions.includes(dynamicOrigin)) {
+    formActions.push(dynamicOrigin);
+  }
+  const scriptSrc = nonce ? ` script-src 'nonce-${nonce}';` : "";
+  return `default-src 'none'; style-src 'unsafe-inline';${scriptSrc} form-action ${formActions.join(" ")}; base-uri 'none'; frame-ancestors 'none'`;
+}
+
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[char] ?? char);
 }
-
-function page(title: string, body: string, status = 200, extra?: HeadersInit): Response {
+function page(title: string, body: string, status = 200, extra?: HeadersInit, redirectUri?: string): Response {
   const headers = new Headers(extra);
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("cache-control", "no-store");
   headers.set("referrer-policy", "no-referrer");
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))));
-  headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-" + nonce + "'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+  headers.set("content-security-policy", buildContentSecurityPolicy(redirectUri, nonce));
   headers.set("x-content-type-options", "nosniff");
   return new Response(
     "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" +
@@ -79,11 +118,10 @@ async function begin(request: Request, env: AuthEnv): Promise<Response> {
       "<button class='secondary' type='submit' name='decision' value='deny'>Cancel</button></form>" +
       "<script nonce='__POSTLAIN_NONCE__'>document.querySelector('form')?.addEventListener('submit',function(event){if(this.dataset.submitting==='true'){event.preventDefault();return;}this.dataset.submitting='true';var decision=this.querySelector('input[name=decision]');if(decision&&event.submitter){decision.value=event.submitter.value;}this.querySelectorAll('button[type=submit]').forEach(function(button){button.disabled=true;});});</script>" +
       "<small>This approval is tied to this browser and can only be used once.</small>";
-
     // Preserve the OAuth provider's browser-binding cookie unchanged. Its consent
     // page is explicitly non-frameable, so the authorization form POST is same-site;
     // changing it to a partitioned third-party cookie can break browser continuity.
-    return page("Connect POSTLAIN Plugin", body, 200, consent.headers);
+    return page("Connect POSTLAIN Plugin", body, 200, consent.headers, oauthRequest.redirectUri);
   } catch (error) {
     const redirectTo = (error as { redirectTo?: string }).redirectTo;
     if (redirectTo) return Response.redirect(redirectTo, 302);
@@ -221,10 +259,52 @@ async function decide(request: Request, env: AuthEnv): Promise<Response> {
     );
   }
 }
+function protectedResourceMetadata(request: Request, env: AuthEnv): Response {
+  const corsHeaders: Record<string, string> = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "GET, OPTIONS",
+    "access-control-allow-headers": "*",
+    "access-control-max-age": "86400"
+  };
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
+  const rawResource = env.MCP_RESOURCE?.trim();
+  if (!rawResource) {
+    return Response.json(
+      { error: "server_error", error_description: "MCP_RESOURCE is not configured." },
+      { status: 500, headers: { ...corsHeaders, "cache-control": "no-store" } }
+    );
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(rawResource);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new Error("Unsupported protocol");
+    }
+  } catch {
+    return Response.json(
+      { error: "server_error", error_description: "MCP_RESOURCE is not a valid URL." },
+      { status: 500, headers: { ...corsHeaders, "cache-control": "no-store" } }
+    );
+  }
+  return Response.json(
+    {
+      resource: rawResource,
+      authorization_servers: [parsed.origin],
+      bearer_methods_supported: ["header"],
+      scopes_supported: ["mcp:read"]
+    },
+    { status: 200, headers: { ...corsHeaders, "cache-control": "public, max-age=300" } }
+  );
+}
 
 export const OwnerAuthorizationHandler = {
   async fetch(request: Request, env: AuthEnv): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/.well-known/oauth-protected-resource" && (request.method === "GET" || request.method === "OPTIONS")) {
+      return protectedResourceMetadata(request, env);
+    }
     if (url.pathname === "/authorize" && request.method === "GET") return begin(request, env);
     if (url.pathname === "/authorize" && request.method === "POST") return decide(request, env);
     if (url.pathname === "/health") return Response.json({ service: "postlain-plugin", status: "ok" });
