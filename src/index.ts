@@ -101,7 +101,7 @@ function createServer() {
           testedProtocolVersions: ["2026-07-28", "2025-06-18"],
           toolRegistry: "static",
           listChangedNotifications: false,
-          updatePolicy: "Stable endpoint and backward-compatible tool contracts. Clients that cache changed schemas may need a tool refresh or reconnect."
+          updatePolicy: "POSTLAIN app identity, description, icon, and server version are deployed from one metadata source. ChatGPT may require Refresh to ingest changed server metadata or tool schemas; MCP cannot remotely rewrite ChatGPT-managed app-card fields."
         },
         implemented: [
           "Deterministic Harness review for task readiness and required gates",
