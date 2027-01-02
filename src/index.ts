@@ -1231,6 +1231,9 @@ const oauthProvider = new OAuthProvider<Env>({
   clientRegistrationEndpoint: "/oauth/register",
   scopesSupported: ["mcp:read", "mcp:write"],
   requiredScopes: ["mcp:read"],
+  accessTokenTTL: 31_536_000,
+  refreshTokenTTL: undefined,
+  clientRegistrationTTL: undefined,
   clientIdMetadataDocumentEnabled: true,
   resourceMetadata: {
     resource: (env as unknown as Env).MCP_RESOURCE,
